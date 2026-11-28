@@ -308,6 +308,7 @@ pip install playwright httpx pillow && playwright install chromium
 BASE_URL=http://127.0.0.1:8000 python tests/e2e_browser.py      # kompletter Durchlauf inkl. Offline-Phase
 BASE_URL=http://127.0.0.1:8000 python tests/api_second_visit.py # 2. Einsatz: Monatskontingent, _2.pdf, CSV
 BASE_URL=http://127.0.0.1:8000 python tests/e2e_offline_pwa.py  # Start, Abschluss und Ende komplett offline
+BASE_URL=http://127.0.0.1:8000 python tests/e2e_offline_accounts.py # online gestartet → offline weiter; Kontowechsel → offline starten
 BASE_URL=http://127.0.0.1:8000 python tests/e2e_language.py     # Sprachen: Browsersprache, Flaggen-Umschaltung, offline
 BASE_URL=http://127.0.0.1:8000 python tests/e2e_login.py        # Anmeldung, Profil, Abmelden mit wartenden Daten
 BASE_URL=http://127.0.0.1:8000 python tests/api_roles.py        # Rollen: Objektleitung mit Rechten, Sperren

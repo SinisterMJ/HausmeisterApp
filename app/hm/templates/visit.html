@@ -57,4 +57,9 @@
 <script>window.HM_STATE = {{ state_json|safe }};</script>
 <script src="{{ S }}/outbox.js"></script>
 <script src="{{ S }}/visit.js"></script>
+{% if p %}<script>
+/* Startseite und Liegenschafts-Seite neu speichern: Die gespeicherten Fassungen stammen von vor dem Start und
+   kennen diesen Einsatz nicht. Ohne Netz geöffnet, böten sie sonst nur „Einsatz starten“ an statt „Fortsetzen“. */
+if (window.HM_precache) window.HM_precache([`${window.HM_BASE || ''}/`, `${window.HM_BASE || ''}/l/{{ p.id }}`]);
+</script>{% endif %}
 {% endblock %}

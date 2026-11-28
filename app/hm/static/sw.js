@@ -30,9 +30,16 @@ self.addEventListener('install', (e) => {
     .then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k.startsWith('hm-') && k !== CACHE).map((k) => caches.delete(k))))
-    .then(() => self.clients.claim())
-    .then(() => { refreshPages().catch(() => {}); }));   // gespeicherte Seiten auf die neue Version heben (im Hintergrund)
+  e.waitUntil((async () => {
+    // Seiten aus dem alten Cache (vorab gespeicherte Liegenschaften, offene Einsätze) merken, bevor er
+    // gelöscht wird – sonst wären sie nach jedem Update weg, bis die Startseite wieder mit Netz geöffnet wird
+    const old = (await caches.keys()).filter((k) => k.startsWith('hm-') && k !== CACHE);
+    const carry = [];
+    for (const k of old) carry.push(...(await (await caches.open(k)).keys()).map((r) => r.url));
+    await Promise.all(old.map((k) => caches.delete(k)));
+    await self.clients.claim();
+    refreshPages(carry).catch(() => {});   // gespeicherte Seiten auf die neue Version heben (im Hintergrund)
+  })());
 });
 
 // Background Sync: Outbox übertragen. Wirft bei fehlendem Netz → der Browser versucht es später erneut.
@@ -45,7 +52,10 @@ self.addEventListener('sync', (e) => {
 self.addEventListener('message', (e) => {
   const m = e.data || {};
   if (m.type === 'precache' && Array.isArray(m.urls)) {
-    e.waitUntil(caches.open(CACHE).then((c) => Promise.allSettled(m.urls
+    // Einsatz-Hülle immer mitnehmen: Abmelden löscht sie (sie zeigt den Namen im Kopf). Ohne sie
+    // landete ein offline gestarteter Einsatz des nächsten Kontos auf „noch nicht offline gespeichert“.
+    const urls = [...new Set([...m.urls, SHELL])];
+    e.waitUntil(caches.open(CACHE).then((c) => Promise.allSettled(urls
       .filter((u) => typeof u === 'string' && u.startsWith(BASE + '/'))
       .map((u) => fetch(u, { credentials: 'same-origin' }).then((r) => { if (r.ok && !r.redirected) return c.put(u, r); })))));
   } else if (m.type === 'relang') {
@@ -82,9 +92,10 @@ async function dropPages() {
 }
 
 // Alle offline gespeicherten Seiten neu vom Server holen (neue Sprache bzw. neue App-Version)
-async function refreshPages() {
+async function refreshPages(extra = []) {
   const c = await caches.open(CACHE);
-  const pages = (await c.keys()).map((r) => new URL(r.url)).filter(isPage).map((u) => u.origin + u.pathname);
+  const pages = [...new Set([...(await c.keys()).map((r) => r.url), ...extra])]
+    .map((u) => new URL(u)).filter(isPage).map((u) => u.origin + u.pathname).filter((u, i, a) => a.indexOf(u) === i);
   for (const p of PAGES) if (!pages.includes(location.origin + p)) pages.push(location.origin + p);
   await Promise.allSettled(pages.map(async (u) => {
     const r = await fetch(u, { credentials: 'same-origin', cache: 'no-store' });

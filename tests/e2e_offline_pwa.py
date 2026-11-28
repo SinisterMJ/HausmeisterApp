@@ -50,8 +50,13 @@ with sync_playwright() as pw:
     href = page.locator("a[href*='/l/']").first.get_attribute("href")
     pid = int(href.rstrip("/").split("/")[-1])
     # warten, bis die Liegenschafts-Seite im Cache liegt
-    page.wait_for_function(f"caches.keys().then(ks => Promise.all(ks.map(k => caches.open(k).then(c => c.match(location.origin + '{href}'))))).then(r => r.some(Boolean))",
-                           timeout=15000, polling=500)
+    # (page.wait_for_function wartet nicht auf Promises → selbst abfragen)
+    for _ in range(50):
+        if page.evaluate(f"caches.keys().then(ks => Promise.all(ks.map(k => caches.open(k).then(c => c.match(location.origin + '{href}'))))).then(r => r.some(Boolean))"):
+            break
+        time.sleep(0.3)
+    else:
+        raise AssertionError(f"{href} nicht im Cache")
 
     step("OFFLINE gehen und Liegenschaft aus dem Cache öffnen")
     ctx.set_offline(True)
@@ -80,8 +85,12 @@ with sync_playwright() as pw:
     step("Offline-Reload: Einsatz bleibt erhalten (Hülle + Snapshot)")
     # erst neu laden, wenn der lokale Stand (IndexedDB) alle 4 Bestätigungen enthält – sonst testet man nur,
     # ob ein Reload Millisekunden nach dem Klick die laufende Speicherung abbricht
-    page.wait_for_function(f"Outbox.loadSnapshot('{vid}').then(s => !!s && [1, 2, 3, 4].every(i => s.state.confirmed[i]))",
-                           timeout=10000, polling=100)
+    for _ in range(100):
+        if page.evaluate(f"Outbox.loadSnapshot('{vid}').then(s => !!s && [1, 2, 3, 4].every(i => s.state.confirmed[i]))"):
+            break
+        time.sleep(0.1)
+    else:
+        raise AssertionError("Snapshot ohne alle Bestätigungen")
     page.reload()
     expect(page.locator("#finishBtn")).to_be_visible()
 
