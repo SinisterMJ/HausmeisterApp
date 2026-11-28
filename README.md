@@ -7,9 +7,10 @@ FastAPI + PostgreSQL in Docker Compose, Web-App fürs Handy mit Offline-Foto-Puf
 Aufgaben mit Intervallen, Saison und Foto-Pflicht, Laufweg-Reihenfolge, Übertrag aus der Vorwoche,
 Zähler, die 4 Pflicht-Reiter mit „Bestätigen & Weiter“, Kommentar-Mail, Abschluss in 3 Schritten,
 gesperrtes PDF (2-Spalten-Fotoraster, SHA-256), Nextcloud-Upload mit RFC-3161-Zeitstempel, anonyme CSV, Audit-Log
-mit Server- und Gerätezeit.
+mit Server- und Gerätezeit, eigene Konten mit drei Rollen (Admin, Objektleitung mit einzeln vergebenen Rechten,
+MitarbeiterIn), Oberfläche auf Deutsch, Englisch und Rumänisch, wöchentliche Datensicherung in die Nextcloud.
 
-**Bewusst noch nicht drin:** Rollen/Rechtematrix (es gibt nur eine Namensauswahl), GPS, Wetter,
+**Bewusst noch nicht drin:** Rechte je Liegenschaft (Objektleitungs-Rechte gelten für alle), GPS, Wetter,
 APK/Store-App, Zähler-OCR, Drag & Drop (Sortieren per ↑/↓).
 
 ## Schnellstart
@@ -69,6 +70,17 @@ Was nicht als Häkchen vergeben werden kann, bleibt beim Admin. Mails gehen weit
   Einsatz lassen sich erst löschen, wenn er abgeschlossen oder abgebrochen ist.
 - **Passwort eines persönlichen Admin-Kontos vergessen:** `admin` setzt im Admin-Bereich ein neues Startpasswort.
   Oder per Kommandozeile: `docker exec -it hausmeister-app python -m hm.auth reset-admin <benutzername>`.
+
+## Stammdaten ändern, ohne Nachweise zu verlieren
+
+- **Liegenschaft deaktivieren** (Admin → Liegenschaft → Häkchen „aktiv“): Sie verschwindet von der Startseite. Über
+  QR-Code oder gespeicherten Link lässt sie sich nicht mehr öffnen und kein neuer Einsatz starten. Ein schon laufender
+  Einsatz bleibt erreichbar und kann normal abgeschlossen werden. Ein offline gestarteter Einsatz, der erst nach dem
+  Deaktivieren ankommt, wird angenommen (die Arbeit ist ja gemacht). Im Audit-Log steht dann ein Hinweis.
+- **Aufgabe löschen:** Wurde sie schon in einem Einsatz verwendet (Ergebnis vorhanden oder in einem offenen Einsatz
+  fällig), wird sie nur **deaktiviert**. So bleiben „erledigt / nicht erledigt + Begründung“ alter Einsätze erhalten.
+  Die Datenbank verhindert das Löschen solcher Aufgaben zusätzlich. Unbenutzte Aufgaben werden wirklich gelöscht.
+  Zähler mit Ablesungen werden genauso behandelt.
 
 ## Ablauf (MitarbeiterIn)
 
@@ -212,8 +224,9 @@ sich der Abstand bis auf 6 h. Im Admin-Bereich steht beim Einsatz „wird automa
 5. Den Ordner `Hausmeister-App` vom Benutzer `hausmeister-app` aus mit den Personen **teilen**, die die Protokolle lesen sollen
    (lesend reicht).
 
-Struktur: `Hausmeister-App/Protokolle/<Liegenschaft>/JJJJMMTT_….pdf` und
-`Hausmeister-App/Arbeitszeiten_Liegenschaften/JJJJMMTT_….csv`. Die CSV wird bei jedem Einsatzende
+Struktur: `Hausmeister-App/Protokolle/<Liegenschaft> (L<Nr.>)/JJJJMMTT_L<Nr.>_….pdf` und
+`Hausmeister-App/Arbeitszeiten_Liegenschaften/JJJJMMTT_L<Nr.>_….csv`, z. B.
+`Protokolle/Musterstraße 12 (L3)/20261128_L3_Musterstrasse-12.pdf`. Die CSV wird bei jedem Einsatzende
 überschrieben.
 
 **Laufen Nextcloud und App im selben Compose:** nginx bekommt im gemeinsamen Netz die öffentliche
@@ -225,6 +238,50 @@ nginx, mit gültigem Zertifikat und ohne Umweg über den Router:
       proxy-net:
         aliases: [mydomain.example]
 ```
+
+## Datensicherung
+
+Einmal pro Woche (Standard: Sonntag 3 Uhr) sichert die App alles Nötige in die Nextcloud, mit demselben Benutzer
+wie die Protokolle. Voraussetzung ist nur die Nextcloud-Anbindung oben.
+
+Ziel ist der Ordner **`Hausmeister-App-Backup`**, absichtlich *neben* `Hausmeister-App`. Den Protokoll-Ordner teilst
+du mit Lesenden, die Sicherung enthält aber alle Konten (Passwort-Hashes) und das Audit-Log. **Diesen Ordner nicht
+teilen.** Liegt `BACKUP_FOLDER` im Protokoll-Ordner, verweigert die App die Sicherung.
+
+| Datei | Inhalt |
+|---|---|
+| `JJJJMMTT_HHMM_datenbank.dump` | komplette Datenbank (`pg_dump`, Custom-Format) |
+| `JJJJMMTT_HHMM_bilder.tar.gz` | Titelbilder und Profilfotos |
+| `Fotos/<einsatz-id>/` | Einsatz-Fotos. **Inkrementell:** jedes Foto wird nur einmal hochgeladen, nichts wird gelöscht |
+| `LIESMICH.txt` | Kurzanleitung zur Wiederherstellung |
+
+PDFs (mit `.tsr`) und CSVs werden nicht noch einmal gesichert, sie liegen schon in `Hausmeister-App/Protokolle/` und
+`…/Arbeitszeiten_Liegenschaften/`. Von Datenbank und Bildern bleiben die letzten `BACKUP_KEEP` Stände (Standard 8,
+also zwei Monate), ältere löscht die App. Zusätzlich hält die Nextcloud gelöschte Dateien im Papierkorb.
+
+- **Status:** Admin → Datensicherung zeigt die letzte erfolgreiche Sicherung, den nächsten Termin und ggf. den
+  Fehler. **Jetzt sichern** startet sofort eine Sicherung. Beim allerersten Start mit Nextcloud läuft sie nach einer Minute.
+- **Container zur geplanten Zeit aus?** Die Sicherung läuft nach, sobald die App wieder läuft.
+- **Fehler** (Nextcloud nicht erreichbar, Speicher voll …): stündlich neuer Versuch, eine Mail pro Termin an
+  `NOTIFY_EMAIL`.
+- **Von Hand:** `docker compose exec app python -m hm.backup run`
+- Einstellungen in `.env`: `BACKUP_ENABLED`, `BACKUP_FOLDER`, `BACKUP_WEEKDAY` (0 = Mo … 6 = So), `BACKUP_HOUR`, `BACKUP_KEEP`.
+
+**Wiederherstellen** (z. B. auf einem neuen Server, `.env` wie vorher):
+
+```bash
+docker compose up -d db                      # nur die Datenbank starten
+docker compose exec -T db pg_restore -U hausmeister -d hausmeister --clean --if-exists --no-owner \
+    < 20261129_0300_datenbank.dump
+docker compose up -d app                     # legt das Volume appdata an
+docker compose cp Fotos/. app:/data/photos/  # Ordner Fotos aus der Nextcloud
+tar xzf 20261129_0300_bilder.tar.gz && docker compose cp titles/. app:/data/titles/ && docker compose cp staff/. app:/data/staff/
+docker compose cp "Protokolle/<Liegenschaft> (L<Nr.>)/." app:/data/exports/pdf/   # optional: PDF-Downloads im Admin-Bereich
+docker compose exec -u 0 app chown -R app /data   # docker cp legt Dateien als root an
+```
+
+Die Downloads aus der Nextcloud gehen am einfachsten über den Desktop-Client oder „Herunterladen“ im Browser
+(Ordner kommen als ZIP).
 
 ### Zeitstempel (RFC 3161)
 
@@ -276,8 +333,12 @@ Stempel mit `-attime <Unix-Zeit des genTime>` prüfen.
 
 ## Dateinamen & CSV
 
-- PDF: `JJJJMMTT_Name-der-Liegenschaft.pdf`. Weitere Einsätze am selben Tag bekommen `_2`, `_3` usw.
-- CSV: `JJJJMMTT_Name-der-Liegenschaft.csv` mit allen abgeschlossenen Einsätzen dieses Tages.
+- **`L<Nr.>`** ist die feste Nummer der Liegenschaft in der App (`L3` = Liegenschaft 3, siehe Adresse `/admin/l/3`).
+  Sie macht Ordner und Dateien eindeutig, auch wenn zwei Liegenschaften gleich (oder ähnlich, z. B. „Straße“/„Strasse“)
+  heißen. Nach einer Umbenennung landen neue Protokolle in einem neuen Ordner. Am gleichen `(L<Nr.>)` erkennt man,
+  dass er zur selben Liegenschaft gehört. `/` und `\` im Namen werden im Ordnernamen durch `-` ersetzt.
+- PDF: `JJJJMMTT_L<Nr.>_Name-der-Liegenschaft.pdf`. Weitere Einsätze am selben Tag bekommen `_2`, `_3` usw.
+- CSV: `JJJJMMTT_L<Nr.>_Name-der-Liegenschaft.csv` mit allen abgeschlossenen Einsätzen dieses Tages.
   Die Datei wird bei jedem Einsatzende neu geschrieben und in der Nextcloud ersetzt. Spalten:
   `Datum;Liegenschaft;Startzeit;Endzeit;Dauer_Minuten;Status`, **ohne Namen oder IDs**.
 
@@ -312,6 +373,15 @@ BASE_URL=http://127.0.0.1:8000 python tests/e2e_offline_accounts.py # online ges
 BASE_URL=http://127.0.0.1:8000 python tests/e2e_language.py     # Sprachen: Browsersprache, Flaggen-Umschaltung, offline
 BASE_URL=http://127.0.0.1:8000 python tests/e2e_login.py        # Anmeldung, Profil, Abmelden mit wartenden Daten
 BASE_URL=http://127.0.0.1:8000 python tests/api_roles.py        # Rollen: Objektleitung mit Rechten, Sperren
+BASE_URL=http://127.0.0.1:8000 python tests/api_property_inactive.py # deaktivierte Liegenschaft
+```
+
+Datensicherung gegen eine **Test**-Nextcloud. Der Test legt alte Stände an und erwartet, dass sie wegrotiert
+werden. `BACKUP_KEEP` muss zum Server passen:
+
+```bash
+BASE_URL=http://127.0.0.1:8000 NC_URL=https://cloud.example NC_USER=… NC_APP_PASSWORD=… BACKUP_KEEP=2 \
+    python tests/nextcloud_backup.py
 ```
 
 Die Tests melden sich mit den Demo-Konten an (siehe `tests/hmtest.py`). Der Testserver braucht
@@ -338,6 +408,7 @@ app/hm/schedule.py    Intervalle, Saison, Übertrag
 app/hm/services.py    Einsatz-Logik, PDF, Abschluss, CSV
 app/hm/nextcloud.py   Nextcloud-Upload (WebDAV) inkl. .tsr
 app/hm/timestamping.py RFC-3161-Zeitstempel (DigiCert), Prüfung per openssl
+app/hm/backup.py      Wöchentliche Datensicherung (pg_dump, Bilder, Fotos) in die Nextcloud
 app/hm/mailer.py      SMTP bzw. Mail-Log
 app/hm/i18n.py        Mehrsprachigkeit (lädt app/hm/i18n/*.xml)
 app/hm/auth.py        Anmeldung: Konten, Passwörter (scrypt), Sitzungen, Notfall-Reset

@@ -33,7 +33,8 @@ MATERIALS = ["Glühbirne / Leuchtmittel", "Filterkerze", "Streusalz", "Sonstiges
 def jinja_env() -> Environment:
     env = Environment(loader=FileSystemLoader(TEMPLATE_DIR), autoescape=select_autoescape(["html"]))
     env.filters.update(dt=util.fmt_dt, dts=lambda d: util.fmt_dt(d, True), time=util.fmt_time,
-                       date=util.fmt_date)
+                       date=util.fmt_date,
+                       dtiso=lambda v: util.fmt_dt(datetime.fromisoformat(v)) if v else "")
     env.globals.update(TAB_NAMES=TAB_NAMES, recurrence_label=recurrence_label, config=config)
     return env
 
@@ -227,6 +228,17 @@ def offline_template(db, prop: Property, lang: str = "de") -> dict:
     }
 
 
+def task_in_use(db, task_id: int) -> bool:
+    """Hat die Aufgabe Ergebnisse oder steht sie in einem offenen Einsatz? Dann nur deaktivieren,
+    nicht löschen – sonst fehlten die Ergebnisse in alten Einsätzen bzw. die Outbox liefe ins Leere."""
+    if db.scalar(select(TaskResult.id).where(TaskResult.task_id == task_id).limit(1)):
+        return True
+    for snap in db.scalars(select(Visit.due_snapshot).where(Visit.status.in_(["open", "locked"]))):
+        if any(s.get("task_id") == task_id for s in json.loads(snap or "[]")):
+            return True
+    return False
+
+
 def summary(db, visit: Visit) -> dict:
     pics = _photos_by_ref(db, visit.id)
     winter = [{"entry": w, "photos": pics.get(w.id, [])} for w in
@@ -261,7 +273,7 @@ def blockers(db, visit: Visit, s: dict | None = None, lang: str = "de") -> list[
 # ---------------------------------------------------------------- Abschluss
 
 def _pdf_name(db, visit: Visit) -> str:
-    base = f"{util.local(visit.started_at):%Y%m%d}_{util.slug(visit.property.name)}"
+    base = util.file_base(visit.property, util.local(visit.started_at).date())
     taken = set(db.scalars(select(Visit.pdf_filename).where(Visit.pdf_filename.like(f"{base}%"),
                                                             Visit.id != visit.id)))
     name, n = f"{base}.pdf", 2
@@ -330,7 +342,7 @@ def upload_pdf(db, visit: Visit) -> bool:
     results, ok, pending = [], False, False
     if config.nextcloud_enabled():
         try:
-            where, ts = nextcloud.upload_stamped(path, "Protokolle", visit.property.name)
+            where, ts = nextcloud.upload_stamped(path, "Protokolle", util.property_folder(visit.property))
             pending = ts is None
             if ts is not None:
                 results.append(f"Nextcloud: hochgeladen nach {where} + .tsr "
@@ -418,7 +430,7 @@ def write_csv(db, prop: Property, day: date) -> Path:
     visits = db.scalars(select(Visit).where(Visit.property_id == prop.id, Visit.status == "done",
                                             Visit.started_at >= lo, Visit.started_at <= hi)
                         .order_by(Visit.started_at)).all()
-    path = config.EXPORT_CSV_DIR / f"{day:%Y%m%d}_{util.slug(prop.name)}.csv"
+    path = config.EXPORT_CSV_DIR / f"{util.file_base(prop, day)}.csv"
     buf = io.StringIO(newline="")
     w = csv.writer(buf, delimiter=";")
     w.writerow(["Datum", "Liegenschaft", "Startzeit", "Endzeit", "Dauer_Minuten", "Status"])

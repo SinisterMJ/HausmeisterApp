@@ -125,6 +125,7 @@
   <t key="blocker.photo">Task “{title}” needs a photo</t>
 
   <t key="err.property_not_found">Property not found</t>
+  <t key="err.property_inactive">This property has been deactivated. Please contact the office.</t>
   <t key="err.invalid_visit_id">Invalid job ID</t>
   <t key="err.visit_other_property">Job ID belongs to a different property</t>
   <t key="err.property_unknown">Unknown property</t>

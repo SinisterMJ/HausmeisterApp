@@ -13,6 +13,20 @@
     <form method="post" action="{{ B }}/admin/nextcloud-test" style="margin-bottom:8px"><button class="btn small" type="submit">Nextcloud testen</button></form>
     <form method="post" action="{{ B }}/admin/mail-test" style="margin-top:8px"><button class="btn small" type="submit">Testmail senden</button></form>
   </div>
+  <div class="card" id="sicherung">
+    <h2>Datensicherung</h2>
+    {% set bs = backup_state %}
+    {% if not backup_on %}<p><span class="badge warn">aus</span> {% if not nc_on %}Braucht die Nextcloud-Anbindung.{% else %}BACKUP_ENABLED=false{% endif %}</p>
+    {% else %}
+    <p>Wöchentlich {{ ['Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag','Sonntag'][config.BACKUP_WEEKDAY] }}s um {{ config.BACKUP_HOUR }} Uhr → Nextcloud <code>{{ config.BACKUP_FOLDER }}</code> (nicht teilen), die letzten {{ config.BACKUP_KEEP }} Stände bleiben.<br>
+      {% if bs.running or backup_started %}<span class="badge">läuft gerade …</span> <a href="{{ B }}/admin#sicherung">aktualisieren</a>{% endif %}
+      {% if backup_busy %}<span class="badge warn">es läuft bereits eine Sicherung</span>{% endif %}
+      Letzte erfolgreiche: {% if bs.last_ok %}<strong>{{ bs.last_ok|dtiso }}</strong>{% if bs.last_info %} <span class="small muted">(Datenbank {{ (bs.last_info.db_bytes / 1024)|round|int }} KB, {{ bs.last_info.photos_new }} neue Fotos, {{ bs.last_info.photos_total }} gesamt)</span>{% endif %}{% else %}<span class="badge warn">noch keine</span>{% endif %}<br>
+      Nächster Termin: {{ backup_next.strftime('%d.%m.%Y %H:%M') }}</p>
+    {% if bs.last_error %}<p class="notice small">Letzter Versuch {{ bs.last_attempt|dtiso }} fehlgeschlagen: {{ bs.last_error }}<br>Wird stündlich wiederholt.</p>{% endif %}
+    <form method="post" action="{{ B }}/admin/backup"><button class="btn small" type="submit">Jetzt sichern</button></form>
+    {% endif %}
+  </div>
   <div class="card" id="staff">
     <h2>Konten</h2>
     <table>

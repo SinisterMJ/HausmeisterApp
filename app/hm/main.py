@@ -22,7 +22,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import func, select
 from starlette.concurrency import run_in_threadpool
 
-from . import auth, config, i18n, nextcloud, photos, services, util
+from . import auth, backup, config, i18n, nextcloud, photos, services, util
 from .mailer import send_mail
 from .models import (AuditLog, MailLog, MaterialEntry, Message, Meter, MeterReading, Photo, Property,
                      SessionLocal, Segment, Staff, Task, TaskResult, Visit, WinterEntry, init_db, utcnow)
@@ -218,6 +218,7 @@ def on_startup() -> None:
              "an" if config.smtp_enabled() else "aus (nur Log)")
     if config.nextcloud_enabled():
         services.start_upload_worker()
+        backup.start_worker()
 
 
 DEMO_PASSWORD = "demo1234"
@@ -452,6 +453,13 @@ def start(request: Request, db=Depends(get_db)):
     return render("start.html", request, staff=staff, props=props, open_visits=open_visits)
 
 
+def _inactive_page(request: Request, p: Property) -> HTMLResponse:
+    """Deaktivierte Liegenschaft (z. B. alter QR-Aushang): kein neuer Einsatz. 404, damit der
+    Service Worker eine früher gespeicherte Fassung der Seite verwirft."""
+    return render("message.html", request, status_code=404, title=p.name,
+                  text=i18n.text(lang_of(request), "err.property_inactive"))
+
+
 @app.get("/l/{pid}", response_class=HTMLResponse)
 def property_page(pid: int, request: Request, db=Depends(get_db)):
     p = db.get(Property, pid)
@@ -460,6 +468,8 @@ def property_page(pid: int, request: Request, db=Depends(get_db)):
     staff = current_staff(request, db)
     open_visit = db.scalar(select(Visit).where(Visit.property_id == pid, Visit.staff_id == staff.id,
                                                Visit.status.in_(["open", "locked"])))
+    if not p.active and not open_visit:   # ein schon laufender Einsatz bleibt erreichbar
+        return _inactive_page(request, p)
     due = services.compute_due(db, p)
     tasks = {t.id: t for t in p.tasks}
     preview = [(tasks[d.task_id], d) for d in due]
@@ -478,6 +488,8 @@ def start_visit(pid: int, request: Request, db=Depends(get_db)):
         return _redir(f"/l/{pid}")
     existing = db.scalar(select(Visit).where(Visit.property_id == pid, Visit.staff_id == staff.id,
                                              Visit.status == "open"))
+    if not existing and not p.active:
+        return _inactive_page(request, p)
     v = existing or services.start_visit(db, p, staff.id, staff.name)
     return _redir(f"/e/{v.id}")
 
@@ -504,8 +516,10 @@ async def api_start_visit(pid: int, vid: str, request: Request, db=Depends(get_d
         raise err(request, 400, "staff_unknown")
     ct = ctime(request)
     started = services.plausible_client_time(util.parse_client_time(str(b.get("started_at") or "")) or ct)
-    services.start_visit(db, p, staff.id, staff.name, visit_id=vid, started_at=started,
-                         client_due=b.get("tasks") or [], client_time=ct)
+    v = services.start_visit(db, p, staff.id, staff.name, visit_id=vid, started_at=started,
+                             client_due=b.get("tasks") or [], client_time=ct)
+    if not p.active:   # vor Ort schon erledigt – annehmen statt die Outbox festzufahren, aber vermerken
+        services.audit(db, v, "hinweis", "Liegenschaft war bei der Übertragung deaktiviert", ct, commit=True)
     return {"ok": True}
 
 
@@ -801,7 +815,10 @@ def admin_index(request: Request, pw: str = "", db=Depends(get_db)):
     visits = db.scalars(select(Visit).order_by(Visit.started_at.desc()).limit(50)).all()
     return render("admin/index.html", request, props=props, staff=staff, visits=visits, can_manage=can_manage,
                   smtp_on=config.smtp_enabled(), nc_on=config.nextcloud_enabled(),
-                  pw_suggest=auth.suggest_password, pw_changed=bool(pw))
+                  pw_suggest=auth.suggest_password, pw_changed=bool(pw),
+                  backup_on=backup.enabled(), backup_state=backup.load_state(), backup_next=backup.next_slot(),
+                  backup_started=request.query_params.get("backup") == "gestartet",
+                  backup_busy=request.query_params.get("backup") == "laeuft")
 
 
 def _credentials_page(request: Request, title: str, s: Staff, pw: str) -> HTMLResponse:
@@ -913,7 +930,7 @@ def admin_staff_delete(sid: int, request: Request, db=Depends(get_db)):
 def admin_nextcloud_test(request: Request):
     return render("message.html", request, admin=True, title="Nextcloud-Test",
                   text=f"{config.NEXTCLOUD_URL or '–'} · Benutzer {config.NEXTCLOUD_USER or '–'}\n"
-                       f"→ {nextcloud.check()}\n\nAblage-Struktur: {config.NEXTCLOUD_FOLDER}/Protokolle/<Liegenschaft>/ "
+                       f"→ {nextcloud.check()}\n\nAblage-Struktur: {config.NEXTCLOUD_FOLDER}/Protokolle/<Liegenschaft> (L<Nr.>)/ "
                        f"und {config.NEXTCLOUD_FOLDER}/Arbeitszeiten_Liegenschaften/", back="/admin")
 
 
@@ -921,6 +938,14 @@ def admin_nextcloud_test(request: Request):
 def admin_mail_test(request: Request, db=Depends(get_db)):
     e = send_mail(db, "Testmail Hausmeister-App", "Wenn du das liest, funktioniert der Mailversand.")
     return render("message.html", request, admin=True, title="Mail-Test", text=f"Status: {e.status} {e.error}", back="/admin")
+
+
+@app.post("/admin/backup")
+def admin_backup_now(request: Request):
+    if not backup.enabled():
+        return render("message.html", request, admin=True, title="Datensicherung", back="/admin#sicherung",
+                      text="Datensicherung ist aus (Nextcloud nicht konfiguriert oder BACKUP_ENABLED=false).")
+    return _redir("/admin?backup=" + ("gestartet" if backup.run_in_background() else "laeuft") + "#sicherung")
 
 
 @app.get("/admin/mails", response_class=HTMLResponse)
@@ -971,7 +996,8 @@ def admin_property(pid: int, request: Request, db=Depends(get_db)):
     due = {d.task_id: d for d in services.compute_due(db, p)}
     nxt = {t.id: next_occurrence(t, today) for t in p.tasks}
     return render("admin/property.html", request, p=p, due=due, nxt=nxt,
-                  qr_url=f"{config.BASE_URL}/l/{p.id}", free_text=util.free_text(p))
+                  qr_url=f"{config.BASE_URL}/l/{p.id}", free_text=util.free_text(p),
+                  task_kept=bool(request.query_params.get("aufgabe_behalten")))
 
 
 @app.post("/admin/l/{pid}")
@@ -1076,15 +1102,20 @@ async def admin_task_edit(tid: int, request: Request, db=Depends(get_db)):
     pid = t.property_id
     form = await request.form()
     action = form.get("action", "save")
+    kept = False
     if action == "delete":
         _require(request, "delete")
-        db.delete(t)
+        if services.task_in_use(db, t.id):
+            t.active = False  # Historie behalten: Ergebnisse alter Einsätze verweisen auf die Aufgabe
+            kept = True
+        else:
+            db.delete(t)
     elif action in ("up", "down"):
         _move(db, Task, t, action, Task.property_id == pid)
     else:
         _apply_task_form(t, form)
     db.commit()
-    return _redir(f"/admin/l/{pid}#aufgaben")
+    return _redir(f"/admin/l/{pid}" + ("?aufgabe_behalten=1" if kept else "") + "#aufgaben")
 
 
 # Zähler

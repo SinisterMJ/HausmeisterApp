@@ -97,7 +97,15 @@ check("Aufgabe noch da", f"/admin/task/{tid}" in o.get("/admin/l/1").text)
 print("→ Admin gibt Löschen frei, nimmt Berichte weg – wirkt sofort")
 adm.post(f"/admin/staff/{sid}/role", data={"role": "office", "perm_tasks": "on", "perm_meters": "on", "perm_delete": "on"})
 check("Aufgabe löschen jetzt erlaubt", status(o, "POST", f"/admin/task/{tid}", data={"action": "delete"}) == 303)
-check("Aufgabe weg", f"/admin/task/{tid}\"" not in o.get("/admin/l/1").text)
+page = o.get("/admin/l/1?aufgabe_behalten=1").text
+check("Aufgabe im offenen Einsatz nur deaktiviert", f"/admin/task/{tid}\"" in page
+      and re.search(r"<strong>Von Olga 2</strong>[^<]*(<span[^>]*>[^<]*</span>)?\s*\(inaktiv\)", page) is not None)
+check("Hinweis „nur deaktiviert“", "nur deaktiviert, nicht gelöscht" in page)
+o.post("/admin/l/1/task", data={"title": "Unbenutzt", "recurrence": "weeks:1"})
+tid2 = int(re.findall(r"/admin/task/(\d+)\"", o.get("/admin/l/1").text)[-1])
+r = o.post(f"/admin/task/{tid2}", data={"action": "delete"}, follow_redirects=False)
+check("Unbenutzte Aufgabe wirklich gelöscht", r.status_code == 303 and "aufgabe_behalten" not in r.headers["location"]
+      and f"/admin/task/{tid2}\"" not in o.get("/admin/l/1").text)
 check("CSV jetzt gesperrt", status(o, "GET", "/admin/csv") == 403)
 check("Mail-Log-Link ausgeblendet", "/admin/mails" not in o.get("/admin").text)
 

@@ -142,6 +142,7 @@
 
   <!-- Fehlermeldungen des Servers (erscheinen in der Übertragungsanzeige) -->
   <t key="err.property_not_found">Liegenschaft nicht gefunden</t>
+  <t key="err.property_inactive">Diese Liegenschaft ist deaktiviert. Bitte beim Büro melden.</t>
   <t key="err.invalid_visit_id">Ungültige Einsatz-ID</t>
   <t key="err.visit_other_property">Einsatz-ID gehört zu einer anderen Liegenschaft</t>
   <t key="err.property_unknown">Liegenschaft unbekannt</t>

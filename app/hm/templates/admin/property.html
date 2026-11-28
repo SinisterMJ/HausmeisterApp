@@ -66,6 +66,7 @@
 {% if user.can('tasks') %}
 <div class="card" id="aufgaben">
   <h2>Aufgaben (Reihenfolge = Laufweg)</h2>
+  {% if task_kept %}<p class="notice small">Die Aufgabe wurde in bisherigen Einsätzen verwendet und deshalb nur deaktiviert, nicht gelöscht. So bleiben deren Ergebnisse erhalten.</p>{% endif %}
   <table><tr><th></th><th>Aufgabe</th><th>Segment</th><th>Wiederholung</th><th>Diese KW</th><th>Nächste Fälligkeit</th><th></th></tr>
   {% for t in p.tasks %}<tr{% if not t.active %} class="muted"{% endif %}>
     <td><form method="post" action="{{ B }}/admin/task/{{ t.id }}"><button class="btn small" name="action" value="up">↑</button><button class="btn small" name="action" value="down">↓</button></form></td>

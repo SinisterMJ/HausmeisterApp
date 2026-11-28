@@ -126,6 +126,7 @@
   <t key="blocker.photo">Sarcina „{title}” necesită o fotografie</t>
 
   <t key="err.property_not_found">Imobilul nu a fost găsit</t>
+  <t key="err.property_inactive">Acest imobil a fost dezactivat. Vă rugăm să contactați biroul.</t>
   <t key="err.invalid_visit_id">ID de intervenție invalid</t>
   <t key="err.visit_other_property">ID-ul intervenției aparține altui imobil</t>
   <t key="err.property_unknown">Imobil necunoscut</t>

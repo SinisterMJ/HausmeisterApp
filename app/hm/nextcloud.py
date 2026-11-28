@@ -6,7 +6,7 @@ Konfiguration (.env):
   NEXTCLOUD_APP_PASSWORD=xxxxx-xxxxx-…     # App-Passwort aus Einstellungen → Sicherheit
   NEXTCLOUD_FOLDER=Hausmeister-App
 
-Struktur: <NEXTCLOUD_FOLDER>/Protokolle/<Liegenschaft>/<pdf> und
+Struktur: <NEXTCLOUD_FOLDER>/Protokolle/<Liegenschaft> (L<id>)/<pdf> und
           <NEXTCLOUD_FOLDER>/Arbeitszeiten_Liegenschaften/<csv> (wird bei jedem Einsatzende ersetzt).
 Ordner werden bei Bedarf per MKCOL angelegt.
 
@@ -17,7 +17,8 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, unquote, urlsplit
+from xml.etree import ElementTree
 
 import httpx
 
@@ -31,7 +32,7 @@ class NextcloudError(RuntimeError):
     pass
 
 
-def _client() -> httpx.Client:
+def client() -> httpx.Client:
     return httpx.Client(auth=(config.NEXTCLOUD_USER, config.NEXTCLOUD_APP_PASSWORD),
                         verify=config.NEXTCLOUD_VERIFY_TLS, timeout=60,
                         headers={"OCS-APIRequest": "true", "User-Agent": "Hausmeister-App"})
@@ -61,17 +62,52 @@ def _ensure_dirs(c: httpx.Client, parts: tuple[str, ...]) -> None:
         _known_dirs.add(url)
 
 
+def _chunks(path: Path, size: int = 1 << 20):
+    with path.open("rb") as f:
+        while chunk := f.read(size):
+            yield chunk
+
+
+def put_file(c: httpx.Client, path: Path, parts: tuple[str, ...], name: str | None = None) -> str:
+    """Lädt `path` nach <parts…>/<name> (Pfad ab dem Nutzerverzeichnis) und legt fehlende Ordner an.
+    Gestreamt mit fester Länge, damit auch große Sicherungen nicht im Speicher landen."""
+    name = name or path.name
+    _ensure_dirs(c, parts)
+    r = c.put(_url(*parts, name), content=_chunks(path), headers={"Content-Length": str(path.stat().st_size)})
+    if r.status_code not in (200, 201, 204):
+        _raise(r, f"Hochladen „{name}“")
+    return "/".join((*parts, name))
+
+
 def upload(path: Path, *folder: str) -> str:
     """Lädt die Datei nach <NEXTCLOUD_FOLDER>/<folder…>/<name> hoch (überschreibt gleichnamige)."""
     if not config.nextcloud_enabled():
         raise NextcloudError("Nextcloud ist nicht konfiguriert")
-    parts = (config.NEXTCLOUD_FOLDER, *folder)
-    with _client() as c:
-        _ensure_dirs(c, parts)
-        r = c.put(_url(*parts, path.name), content=path.read_bytes())
-        if r.status_code not in (200, 201, 204):
-            _raise(r, f"Hochladen „{path.name}“")
-    return "/".join((*parts, path.name))
+    with client() as c:
+        return put_file(c, path, (config.NEXTCLOUD_FOLDER, *folder))
+
+
+def list_names(c: httpx.Client, parts: tuple[str, ...]) -> list[str]:
+    """Namen der Einträge direkt in <parts…> (leer, wenn der Ordner nicht existiert)."""
+    r = c.request("PROPFIND", _url(*parts), headers={"Depth": "1"},
+                  content=b'<?xml version="1.0"?><d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/></d:prop></d:propfind>')
+    if r.status_code == 404:
+        return []
+    if r.status_code != 207:
+        _raise(r, f"Ordner „{'/'.join(parts)}“ lesen")
+    own = urlsplit(_url(*parts)).path.rstrip("/")
+    names = []
+    for el in ElementTree.fromstring(r.content).iter("{DAV:}href"):
+        href = unquote(urlsplit(el.text or "").path).rstrip("/")
+        if href != unquote(own):
+            names.append(href.rsplit("/", 1)[-1])
+    return names
+
+
+def delete(c: httpx.Client, parts: tuple[str, ...]) -> None:
+    r = c.request("DELETE", _url(*parts))
+    if r.status_code not in (200, 204, 404):
+        _raise(r, f"Löschen „{'/'.join(parts)}“")
 
 
 def upload_stamped(path: Path, *folder: str) -> tuple[str, "timestamping.TimestampResult | None"]:
@@ -116,7 +152,7 @@ def check() -> str:
     if not config.nextcloud_enabled():
         return "Nicht konfiguriert (NEXTCLOUD_URL / NEXTCLOUD_USER / NEXTCLOUD_APP_PASSWORD)"
     try:
-        with _client() as c:
+        with client() as c:
             _known_dirs.clear()
             _ensure_dirs(c, (config.NEXTCLOUD_FOLDER,))
             r = c.request("PROPFIND", _url(config.NEXTCLOUD_FOLDER), headers={"Depth": "0"})

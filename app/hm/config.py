@@ -61,6 +61,14 @@ TSA_WRITE_JSON = _bool("TSA_WRITE_JSON", False)
 # Gescheiterte Nextcloud-Uploads (PDF, CSV) automatisch wiederholen: Prüfintervall in Sekunden (0 = aus)
 UPLOAD_RETRY_SECONDS = int(os.getenv("UPLOAD_RETRY_SECONDS", "") or "300")
 
+# Wöchentliche Datensicherung in die Nextcloud (siehe backup.py), gleicher Nextcloud-Benutzer.
+# Eigener Ordner neben NEXTCLOUD_FOLDER, weil jener mit Lesenden geteilt wird – die Sicherung NICHT teilen.
+BACKUP_ENABLED = _bool("BACKUP_ENABLED", True)
+BACKUP_FOLDER = (os.getenv("BACKUP_FOLDER", "").strip().strip("/") or f"{NEXTCLOUD_FOLDER}-Backup")
+BACKUP_WEEKDAY = int(os.getenv("BACKUP_WEEKDAY", "") or "6") % 7   # 0 = Montag … 6 = Sonntag
+BACKUP_HOUR = int(os.getenv("BACKUP_HOUR", "") or "3") % 24        # Ortszeit (TZ_NAME)
+BACKUP_KEEP = max(1, int(os.getenv("BACKUP_KEEP", "") or "8"))     # so viele Wochenstände bleiben in der Nextcloud
+
 PHOTO_MAX_BYTES = int(os.getenv("PHOTO_MAX_BYTES", str(15 * 1024 * 1024)))
 
 PHOTO_DIR = DATA_DIR / "photos"
@@ -68,10 +76,11 @@ TITLE_DIR = DATA_DIR / "titles"
 STAFF_DIR = DATA_DIR / "staff"
 EXPORT_PDF_DIR = DATA_DIR / "exports" / "pdf"
 EXPORT_CSV_DIR = DATA_DIR / "exports" / "csv"
+BACKUP_DIR = DATA_DIR / "backup"
 
 
 def ensure_dirs() -> None:
-    for d in (PHOTO_DIR, TITLE_DIR, STAFF_DIR, EXPORT_PDF_DIR, EXPORT_CSV_DIR):
+    for d in (PHOTO_DIR, TITLE_DIR, STAFF_DIR, EXPORT_PDF_DIR, EXPORT_CSV_DIR, BACKUP_DIR):
         d.mkdir(parents=True, exist_ok=True)
 
 

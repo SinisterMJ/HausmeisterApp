@@ -157,7 +157,8 @@ class TaskResult(Base):
     __table_args__ = (UniqueConstraint("visit_id", "task_id"),)
     id: Mapped[int] = mapped_column(primary_key=True)
     visit_id: Mapped[str] = mapped_column(ForeignKey("visit.id", ondelete="CASCADE"))
-    task_id: Mapped[int] = mapped_column(ForeignKey("task.id", ondelete="CASCADE"))
+    # RESTRICT: eine Aufgabe mit Ergebnissen lässt sich nicht löschen (sie wird stattdessen deaktiviert)
+    task_id: Mapped[int] = mapped_column(ForeignKey("task.id", ondelete="RESTRICT"))
     occurrence: Mapped[date] = mapped_column(Date)
     status: Mapped[str] = mapped_column(String(10))  # done | not_done
     reason: Mapped[str] = mapped_column(Text, default="")
@@ -279,6 +280,13 @@ def _migrate() -> None:
                 c.execute(text(f"ALTER TABLE staff ADD COLUMN {col} {ddl}"))
         if "username" not in staff_cols:
             c.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ix_staff_username ON staff (username)"))
+        # Ergebnisse nicht mehr mit der Aufgabe löschen (früher ON DELETE CASCADE)
+        for (name,) in c.execute(text(
+                "SELECT conname FROM pg_constraint WHERE conrelid = 'task_result'::regclass AND contype = 'f' "
+                "AND confrelid = 'task'::regclass AND confdeltype = 'c'")):
+            c.execute(text(f'ALTER TABLE task_result DROP CONSTRAINT "{name}"'))
+            c.execute(text(f'ALTER TABLE task_result ADD CONSTRAINT "{name}" FOREIGN KEY (task_id) '
+                           "REFERENCES task (id) ON DELETE RESTRICT"))
         if "upload_pending" not in visit_cols:
             c.execute(text("ALTER TABLE visit ADD COLUMN upload_pending BOOLEAN NOT NULL DEFAULT false"))
             # bisher gescheiterte Uploads einmalig für die automatische Wiederholung vormerken

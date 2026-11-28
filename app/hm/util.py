@@ -19,6 +19,24 @@ def slug(name: str) -> str:
     return s or "Liegenschaft"
 
 
+def property_tag(p: Property) -> str:
+    """Eindeutige Kurzkennung einer Liegenschaft für Ordner- und Dateinamen, z. B. „L3“."""
+    return f"L{p.id}"
+
+
+def property_folder(p: Property) -> str:
+    """Ordnername in der Nextcloud: lesbarer Name plus Kennung, z. B. „Musterstraße 12 (L3)“.
+    Die Kennung macht ihn auch bei gleichnamigen Liegenschaften eindeutig. „/“ und „\\“ würden als
+    Pfadtrenner gelesen bzw. von der Nextcloud abgelehnt und werden ersetzt."""
+    name = re.sub(r"\s+", " ", re.sub(r"[/\\\x00-\x1f]+", "-", p.name)).strip(" .-")
+    return f"{name or 'Liegenschaft'} ({property_tag(p)})"
+
+
+def file_base(p: Property, day: date) -> str:
+    """Dateinamen-Stamm für PDF und CSV: „JJJJMMTT_L3_Musterstrasse-12“."""
+    return f"{day:%Y%m%d}_{property_tag(p)}_{slug(p.name)}"
+
+
 def local(dt: datetime | None) -> datetime | None:
     if dt is None:
         return None
