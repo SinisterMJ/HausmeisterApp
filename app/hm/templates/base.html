@@ -19,7 +19,7 @@
   <a href="{% block home %}/{% endblock %}">🏠 {{ config.COMPANY_NAME or "Hausmeister-App" }}</a>
   <button type="button" class="btn small install" id="installBtn" hidden>{{ t('common.install') }}</button>
   <span class="hdr-r">
-    <span class="who">{% block who %}{% if user and not user.is_admin %}<a class="me" href="{{ B }}/profil" title="{{ t('common.profile') }}">{% if user.photo %}<img class="avatar" src="{{ B }}/staff-photo/{{ user.id }}?v={{ user.photo }}" alt="" width="28" height="28">{% else %}<span class="avatar none" aria-hidden="true">{{ user.name.split()|map('first')|join|upper|truncate(2, True, '') }}</span>{% endif %}<span class="me-name">{{ user.name }}</span></a> · <a href="{{ B }}/logout">{{ t('common.logout') }}</a>{% endif %}{% endblock %}</span>
+    <span class="who">{% block who %}{% if user and not user.backoffice %}<a class="me" href="{{ B }}/profil" title="{{ t('common.profile') }}">{% if user.photo %}<img class="avatar" src="{{ B }}/staff-photo/{{ user.id }}?v={{ user.photo }}" alt="" width="28" height="28">{% else %}<span class="avatar none" aria-hidden="true">{{ user.name.split()|map('first')|join|upper|truncate(2, True, '') }}</span>{% endif %}<span class="me-name">{{ user.name }}</span></a> · <a href="{{ B }}/logout">{{ t('common.logout') }}</a>{% endif %}{% endblock %}</span>
     {% if not admin %}
     <details class="lang" id="langMenu">
       <summary title="{{ t('common.language') }}" aria-label="{{ t('common.language') }}: {{ L.name }}"><img src="{{ S }}/flags/{{ L.flag }}.svg" alt="{{ L.name }}" width="28" height="20"></summary>

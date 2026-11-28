@@ -24,7 +24,8 @@ class Base(DeclarativeBase):
 
 
 class Staff(Base):
-    """Benutzerkonto: MitarbeiterIn („Vorname.Nachname“) oder Admin („admin“, is_admin)."""
+    """Benutzerkonto. Ebene 1 Admin (is_admin), Ebene 2 Objektleitung (is_office, Rechte in perms),
+    Ebene 3 MitarbeiterIn (weder noch). Anmeldung als „Vorname.Nachname“ bzw. „admin“."""
     __tablename__ = "staff"
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(120))
@@ -33,6 +34,8 @@ class Staff(Base):
     password_hash: Mapped[str] = mapped_column(String(200), default="")  # leer = noch kein Passwort gesetzt
     must_change_pw: Mapped[bool] = mapped_column(Boolean, default=True)   # Startpasswort beim 1. Login ändern
     is_admin: Mapped[bool] = mapped_column(Boolean, default=False)
+    is_office: Mapped[bool] = mapped_column(Boolean, default=False)       # Objektleitung / Disposition
+    perms: Mapped[str] = mapped_column(String(200), default="")           # Rechte der Objektleitung, kommagetrennt
     photo: Mapped[str] = mapped_column(String(100), default="")           # Profilfoto (Dateiname in STAFF_DIR)
 
 
@@ -270,7 +273,8 @@ def _migrate() -> None:
         # Login (Konten statt Namensauswahl)
         for col, ddl in (("username", "VARCHAR(80)"), ("password_hash", "VARCHAR(200) NOT NULL DEFAULT ''"),
                          ("must_change_pw", "BOOLEAN NOT NULL DEFAULT true"),
-                         ("is_admin", "BOOLEAN NOT NULL DEFAULT false"), ("photo", "VARCHAR(100) NOT NULL DEFAULT ''")):
+                         ("is_admin", "BOOLEAN NOT NULL DEFAULT false"), ("photo", "VARCHAR(100) NOT NULL DEFAULT ''"),
+                         ("is_office", "BOOLEAN NOT NULL DEFAULT false"), ("perms", "VARCHAR(200) NOT NULL DEFAULT ''")):
             if col not in staff_cols:
                 c.execute(text(f"ALTER TABLE staff ADD COLUMN {col} {ddl}"))
         if "username" not in staff_cols:

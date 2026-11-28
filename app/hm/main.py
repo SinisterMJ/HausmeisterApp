@@ -70,7 +70,7 @@ def static_versioned(ver: str, path: str):
 
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 env = services.jinja_env()
-env.globals.update(config=config, B=config.BASE_PATH, S=f"{config.BASE_PATH}/static/v/{ASSET_V}", MONTHS=MONTHS, RECURRENCE_CHOICES=RECURRENCE_CHOICES,
+env.globals.update(config=config, PERMS=auth.PERMS, B=config.BASE_PATH, S=f"{config.BASE_PATH}/static/v/{ASSET_V}", MONTHS=MONTHS, RECURRENCE_CHOICES=RECURRENCE_CHOICES,
                    FREE_MODES=util.FREE_MODES)
 
 
@@ -90,7 +90,7 @@ def _redir(path: str, status_code: int = 303) -> RedirectResponse:
 def render(name: str, request: Request, status_code: int = 200, **ctx) -> HTMLResponse:
     user = getattr(request.state, "user", None)
     ctx.setdefault("user", user)
-    ctx.setdefault("staff_name", user.name if user and not user.is_admin else "")
+    ctx.setdefault("staff_name", user.name if user and not user.backoffice else "")
     # Admin bleibt deutsch; die MitarbeiterInnen-Oberfläche folgt Cookie bzw. Browsersprache
     admin = name.startswith("admin/") or ctx.get("admin", False)
     ctx = {**i18n.context("de" if admin else i18n.request_lang(request)), "admin": admin, **ctx}
@@ -124,12 +124,49 @@ class User:
     is_admin: bool
     must_change_pw: bool
     photo: str
+    is_office: bool = False
+    perms: frozenset = frozenset()
+
+    @property
+    def backoffice(self) -> bool:
+        """Admin oder Objektleitung: arbeitet im Verwaltungsbereich, startet keine Einsätze."""
+        return self.is_admin or self.is_office
+
+    def can(self, perm: str) -> bool:
+        return self.is_admin or (self.is_office and perm in self.perms)
 
 
 def _resolve_user(token: str) -> User | None:
     with SessionLocal() as db:
         s = auth.session_staff(db, token)
-        return User(s.id, s.name, s.username or "", s.is_admin, s.must_change_pw, s.photo) if s else None
+        if not s:
+            return None
+        return User(s.id, s.name, s.username or "", s.is_admin, s.must_change_pw, s.photo,
+                    s.is_office, auth.parse_perms(s.perms) if s.is_office else frozenset())
+
+
+_PROP_RE = re.compile(r"^/admin/l/\d+$")
+_TASK_RE = re.compile(r"^/admin/(l/\d+/segment|segment/\d+|l/\d+/task|task/\d+)$")
+_METER_RE = re.compile(r"^/admin/(l/\d+/meter|meter/\d+)$")
+
+
+def admin_allowed(user: User, path: str, method: str) -> bool:
+    """Wer darf welche Verwaltungsseite? Was hier nicht freigegeben ist, darf nur der Admin."""
+    if user.is_admin:
+        return True
+    if not user.is_office:
+        return False
+    if path in ("/admin", "/admin/"):
+        return True
+    if path == "/admin/mails" or path.startswith(("/admin/e/", "/admin/pdf/", "/admin/csv")):
+        return method == "GET" and user.can("reports")   # Abbrechen / Upload wiederholen: nur Admin
+    if _PROP_RE.match(path):
+        return method == "GET" and (user.can("tasks") or user.can("meters"))   # Stammdaten speichern: nur Admin
+    if _TASK_RE.match(path):
+        return user.can("tasks")
+    if _METER_RE.match(path):
+        return user.can("meters")
+    return False
 
 
 def _safe_next(nxt: str | None) -> str:
@@ -157,10 +194,14 @@ async def auth_mw(request: Request, call_next):
         if api:
             return JSONResponse({"detail": i18n.text(lang, "err.password_change_required")}, 401)
         return _redir("/passwort")
-    if path.startswith("/admin") and not user.is_admin:
-        return _redir("/")
-    if user.is_admin and (path == "/" or path.startswith(WORKER_ONLY)):
-        return JSONResponse({"detail": "Admin-Konto"}, 403) if api else _redir("/admin")
+    if path.startswith("/admin") and not admin_allowed(user, path, request.method):
+        if not user.backoffice:
+            return _redir("/")
+        return HTMLResponse(env.get_template("message.html").render(
+            **i18n.context("de"), admin=True, user=user, title="Keine Berechtigung", back="/admin",
+            text="Für diese Funktion fehlt die Berechtigung. Bitte beim Admin melden."), status_code=403)
+    if user.backoffice and (path == "/" or path.startswith(WORKER_ONLY)):
+        return JSONResponse({"detail": "Verwaltungskonto"}, 403) if api else _redir("/admin")
     return await call_next(request)
 
 
@@ -265,7 +306,7 @@ def current_staff(request: Request, db) -> Staff | None:
 
 
 def _home(user) -> str:
-    return "/admin" if user.is_admin else "/"
+    return "/admin" if user.is_admin or user.is_office else "/"
 
 
 def _set_session_cookie(request: Request, resp: Response, token: str) -> None:
@@ -296,7 +337,7 @@ def login_submit(request: Request, username: str = Form(""), password: str = For
     log.info("Login: %s", staff.username)
     nxt = _safe_next(next) if next else ""
     target = ("/passwort" + (f"?next={quote(nxt, safe='')}" if nxt else "")) if staff.must_change_pw else (
-        _safe_next(next) if next and (staff.is_admin == _safe_next(next).startswith("/admin")) else _home(staff))
+        _safe_next(next) if next and ((staff.is_admin or staff.is_office) == _safe_next(next).startswith("/admin")) else _home(staff))
     resp = _redir(target)
     _set_session_cookie(request, resp, token)
     return resp
@@ -305,7 +346,7 @@ def login_submit(request: Request, username: str = Form(""), password: str = For
 @app.get("/logout", response_class=HTMLResponse)
 def logout_page(request: Request):
     """Vor dem Abmelden prüft die Seite, ob auf dem Gerät noch Daten auf die Übertragung warten."""
-    return render("logout.html", request, admin=request.state.user.is_admin)
+    return render("logout.html", request, admin=request.state.user.backoffice)
 
 
 @app.post("/logout")
@@ -319,7 +360,7 @@ def logout(request: Request, db=Depends(get_db)):
 @app.get("/passwort", response_class=HTMLResponse)
 def password_page(request: Request, next: str = ""):
     u = request.state.user
-    return render("password.html", request, admin=u.is_admin, first=u.must_change_pw, error=None,
+    return render("password.html", request, admin=u.backoffice, first=u.must_change_pw, error=None,
                   next_url=_safe_next(next) if next else "")
 
 
@@ -339,20 +380,20 @@ def password_submit(request: Request, current: str = Form(""), new: str = Form("
     else:
         error = auth.password_problem(new)
     if error:
-        return render("password.html", request, status_code=400, admin=u.is_admin, first=u.must_change_pw,
+        return render("password.html", request, status_code=400, admin=u.backoffice, first=u.must_change_pw,
                       error=error, next_url=_safe_next(next) if next else "")
     auth.set_password(db, staff, new, must_change=False)
     auth.end_other_sessions(db, staff.id, keep_token=request.cookies.get(auth.COOKIE))
     log.info("Passwort geändert: %s", staff.username)
     if u.must_change_pw:   # erster Login: dorthin, wohin es eigentlich gehen sollte (z. B. QR-Code)
-        return _redir(_safe_next(next) if next and not u.is_admin else _home(u))
-    return _redir("/admin?pw=1" if u.is_admin else "/profil?ok=pw")
+        return _redir(_safe_next(next) if next and not u.backoffice else _home(u))
+    return _redir("/admin?pw=1" if u.backoffice else "/profil?ok=pw")
 
 
 @app.get("/profil", response_class=HTMLResponse)
 def profile_page(request: Request, ok: str = ""):
     u = request.state.user
-    return render("profile.html", request, admin=u.is_admin, ok=ok, error=None)
+    return render("profile.html", request, admin=u.backoffice, ok=ok, error=None)
 
 
 @app.post("/profil/foto", response_class=HTMLResponse)
@@ -364,7 +405,7 @@ async def profile_photo(request: Request, photo: UploadFile = File(...), db=Depe
             raise ValueError("Größe")
         name = photos.store_staff(u.id, data)
     except Exception:  # noqa: BLE001
-        return render("profile.html", request, status_code=400, admin=u.is_admin, ok="", error="err.photo_invalid")
+        return render("profile.html", request, status_code=400, admin=u.backoffice, ok="", error="err.photo_invalid")
     staff = db.get(Staff, u.id)
     photos.delete_staff(staff.photo)
     staff.photo = name
@@ -469,7 +510,7 @@ def get_visit(db, vid: str, request: Request | None = None) -> Visit:
     """Einsatz laden. Mit request: nur eigene Einsätze (Admin: alle). Fremde → 404 wie „gibt es nicht“."""
     v = db.get(Visit, vid)
     user = request.state.user if request else None
-    if not v or (user and not user.is_admin and v.staff_id != user.id):
+    if not v or (user and not user.backoffice and v.staff_id != user.id):
         raise err(request, 404, "visit_not_found") if request else HTTPException(404, "Einsatz nicht gefunden")
     return v
 
@@ -745,7 +786,8 @@ def api_confirm(vid: str, tab: int, request: Request, db=Depends(get_db)):
 @app.get("/admin", response_class=HTMLResponse)
 def admin_index(request: Request, pw: str = "", db=Depends(get_db)):
     props = db.scalars(select(Property).order_by(Property.name)).all()
-    staff = db.scalars(select(Staff).where(~Staff.is_admin).order_by(Staff.name)).all()
+    staff = db.scalars(select(Staff).where(func.lower(Staff.username) != auth.ADMIN_USER)
+                       .order_by(Staff.is_admin.desc(), Staff.name)).all()
     visits = db.scalars(select(Visit).order_by(Visit.started_at.desc()).limit(50)).all()
     return render("admin/index.html", request, props=props, staff=staff, visits=visits,
                   smtp_on=config.smtp_enabled(), nc_on=config.nextcloud_enabled(),
@@ -761,7 +803,7 @@ def _credentials_page(request: Request, title: str, s: Staff, pw: str) -> HTMLRe
 
 @app.post("/admin/staff", response_class=HTMLResponse)
 def admin_staff_add(request: Request, first_name: str = Form(""), last_name: str = Form(""),
-                    password: str = Form(""), db=Depends(get_db)):
+                    password: str = Form(""), role: str = Form("worker"), db=Depends(get_db)):
     name = " ".join(f"{first_name} {last_name}".split())
     if not first_name.strip() or not last_name.strip():
         return render("message.html", request, admin=True, title="Nicht angelegt", back="/admin#staff",
@@ -769,8 +811,10 @@ def admin_staff_add(request: Request, first_name: str = Form(""), last_name: str
     if auth.password_problem(password):
         return render("message.html", request, admin=True, title="Nicht angelegt", back="/admin#staff",
                       text=f"Das Startpasswort muss mindestens {auth.MIN_PASSWORD} Zeichen haben.")
+    office = role == "office"
     s = Staff(name=name, username=auth.make_username(db, name), password_hash=auth.hash_password(password),
-              must_change_pw=True)
+              must_change_pw=True, is_office=office,
+              perms=auth.format_perms(auth.DEFAULT_OFFICE_PERMS) if office else "")
     db.add(s)
     db.commit()
     log.info("Konto angelegt: %s", s.username)
@@ -789,6 +833,24 @@ def admin_staff_password(sid: int, request: Request, password: str = Form(""), d
     auth.end_other_sessions(db, s.id)   # alle Geräte abmelden
     log.info("Startpasswort neu gesetzt: %s", s.username)
     return _credentials_page(request, "Startpasswort gesetzt", s, password)
+
+
+@app.post("/admin/staff/{sid}/role")
+async def admin_staff_role(sid: int, request: Request, db=Depends(get_db)):
+    """Rolle (MitarbeiterIn / Objektleitung) und Rechte der Objektleitung setzen."""
+    s = db.get(Staff, sid)
+    if not s or s.is_admin:
+        raise HTTPException(404)
+    form = await request.form()
+    office = form.get("role") == "office"
+    if office and not s.is_office:   # gerade zur Objektleitung gemacht → Standardrechte
+        perms = auth.DEFAULT_OFFICE_PERMS
+    else:
+        perms = [p for p in auth.PERMS if form.get(f"perm_{p}") == "on"]
+    s.is_office, s.perms = office, auth.format_perms(perms) if office else ""
+    db.commit()
+    log.info("Rolle/Rechte: %s → %s %s", s.username, "Objektleitung" if office else "MitarbeiterIn", s.perms)
+    return _redir("/admin#staff")
 
 
 @app.post("/admin/staff/{sid}/toggle")
@@ -900,10 +962,12 @@ def admin_segment_add(pid: int, name: str = Form(...), db=Depends(get_db)):
 
 
 @app.post("/admin/segment/{sid}")
-def admin_segment_edit(sid: int, name: str = Form(""), action: str = Form("save"), db=Depends(get_db)):
+def admin_segment_edit(sid: int, request: Request, name: str = Form(""), action: str = Form("save"),
+                       db=Depends(get_db)):
     s = db.get(Segment, sid)
     pid = s.property_id
     if action == "delete":
+        _require(request, "delete")
         db.delete(s)
     elif action in ("up", "down"):
         _move(db, Segment, s, action, Segment.property_id == pid)
@@ -911,6 +975,11 @@ def admin_segment_edit(sid: int, name: str = Form(""), action: str = Form("save"
         s.name = name.strip() or s.name
     db.commit()
     return _redir(f"/admin/l/{pid}#segmente")
+
+
+def _require(request: Request, perm: str) -> None:
+    if not request.state.user.can(perm):
+        raise HTTPException(403, "Keine Berechtigung")
 
 
 def _move(db, model, obj, direction: str, scope) -> None:
@@ -963,6 +1032,7 @@ async def admin_task_edit(tid: int, request: Request, db=Depends(get_db)):
     form = await request.form()
     action = form.get("action", "save")
     if action == "delete":
+        _require(request, "delete")
         db.delete(t)
     elif action in ("up", "down"):
         _move(db, Task, t, action, Task.property_id == pid)
@@ -982,11 +1052,12 @@ def admin_meter_add(pid: int, name: str = Form(...), number: str = Form(""), db=
 
 
 @app.post("/admin/meter/{mid}")
-def admin_meter_edit(mid: int, name: str = Form(""), number: str = Form(""), action: str = Form("save"),
-                     db=Depends(get_db)):
+def admin_meter_edit(mid: int, request: Request, name: str = Form(""), number: str = Form(""),
+                     action: str = Form("save"), db=Depends(get_db)):
     m = db.get(Meter, mid)
     pid = m.property_id
     if action == "delete":
+        _require(request, "delete")
         used = db.scalar(select(func.count(MeterReading.id)).where(MeterReading.meter_id == mid))
         if used:
             m.active = False  # Historie behalten

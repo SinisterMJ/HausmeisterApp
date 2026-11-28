@@ -1,8 +1,11 @@
 {% extends "admin/base.html" %}
 {% block title %}Admin{% endblock %}
 {% block admin %}
-<h1>Admin</h1>
-<div class="grid2">
+<h1>{{ 'Admin' if user.is_admin else 'Verwaltung' }}</h1>
+{% if pw_changed %}<p class="notice small">Passwort geändert. Andere Geräte wurden abgemeldet.</p>{% endif %}
+{% if user.is_office %}<p class="notice small">Objektleitung – Berechtigungen: {% for k, lab in PERMS.items() if user.can(k) %}{{ lab }}{% if not loop.last %} · {% endif %}{% else %}keine{% endfor %}</p>{% endif %}
+{% if user.is_admin %}
+<div>
   <div class="card">
     <h2>Anbindungen</h2>
     <p>Nextcloud: {% if nc_on %}<span class="badge">aktiv ({{ config.NEXTCLOUD_USER }} → {{ config.NEXTCLOUD_FOLDER }})</span>{% else %}<span class="badge warn">aus</span>{% endif %}<br>
@@ -11,17 +14,31 @@
     <form method="post" action="{{ B }}/admin/mail-test" style="margin-top:8px"><button class="btn small" type="submit">Testmail senden</button></form>
   </div>
   <div class="card" id="staff">
-    <h2>MitarbeiterInnen</h2>
-    {% if pw_changed %}<p class="notice small">Admin-Passwort geändert.</p>{% endif %}
+    <h2>Konten</h2>
     <table>
-    <tr><th>Name</th><th>Benutzername</th><th>Status</th><th></th></tr>
+    <tr><th>Name</th><th>Benutzername</th><th>Rolle</th><th>Status</th><th></th></tr>
     {% for s in staff %}<tr>
       <td>{{ s.name }}</td><td><code>{{ s.username }}</code></td>
+      <td class="small">
+        {% if s.is_admin %}<span class="badge">Admin</span>{% else %}
+        <details class="pwreset"><summary class="btn small">{{ 'Objektleitung' if s.is_office else 'MitarbeiterIn' }} …</summary>
+          <form method="post" action="{{ B }}/admin/staff/{{ s.id }}/role">
+            <label class="check"><input type="radio" name="role" value="worker" {% if not s.is_office %}checked{% endif %}> MitarbeiterIn (vor Ort)</label>
+            <label class="check"><input type="radio" name="role" value="office" {% if s.is_office %}checked{% endif %}> Objektleitung / Disposition</label>
+            {% if s.is_office %}{% set have = s.perms.split(',') %}
+            <p class="small muted" style="margin:6px 0 2px">Rechte (gelten für alle Liegenschaften):</p>
+            {% for k, lab in PERMS.items() %}<label class="check"><input type="checkbox" name="perm_{{ k }}" {% if k in have %}checked{% endif %}> {{ lab }}</label>{% endfor %}
+            {% else %}<p class="small muted">Objektleitung bekommt zunächst: Aufgaben, Zähler, Berichte (ohne Löschen). Danach hier anpassbar.</p>{% endif %}
+            <button class="btn small" type="submit">übernehmen</button>
+          </form>
+        </details>
+        {% endif %}
+      </td>
       <td class="small">{% if not s.active %}<span class="muted">inaktiv</span>
         {% elif not s.password_hash %}<span class="badge warn">kein Passwort</span>
         {% elif s.must_change_pw %}<span class="badge warn">Startpasswort</span>
         {% else %}aktiv{% endif %}</td>
-      <td>
+      <td>{% if s.is_admin %}<span class="small muted">{{ 'eigenes Konto' if s.id == user.id else 'Admin-Konto – Passwort nur selbst oder per reset-admin' }}</span>{% else %}
         <details class="pwreset"><summary class="btn small">Startpasswort …</summary>
           <form method="post" action="{{ B }}/admin/staff/{{ s.id }}/password" class="inline-form">
             <input type="text" name="password" value="{{ pw_suggest() }}" minlength="8" required autocomplete="off">
@@ -29,30 +46,34 @@
           </form>
           <p class="small muted">Meldet {{ s.name }} auf allen Geräten ab.</p>
         </details>
-        <form method="post" action="{{ B }}/admin/staff/{{ s.id }}/toggle" style="display:inline"><button class="btn small">{% if s.active %}deaktivieren{% else %}aktivieren{% endif %}</button></form>
+        <form method="post" action="{{ B }}/admin/staff/{{ s.id }}/toggle" style="display:inline"><button class="btn small">{% if s.active %}deaktivieren{% else %}aktivieren{% endif %}</button></form>{% endif %}
       </td></tr>
-    {% else %}<tr><td colspan="4" class="muted">Noch keine Konten.</td></tr>{% endfor %}
+    {% else %}<tr><td colspan="5" class="muted">Noch keine Konten.</td></tr>{% endfor %}
     </table>
     <h3>Konto anlegen</h3>
     <form method="post" action="{{ B }}/admin/staff" class="inline-form" style="flex-wrap:wrap">
       <input type="text" name="first_name" placeholder="Vorname" required>
       <input type="text" name="last_name" placeholder="Nachname" required>
       <input type="text" name="password" value="{{ pw_suggest() }}" minlength="8" required autocomplete="off" title="Startpasswort">
+      <select name="role" style="max-width:200px"><option value="worker">MitarbeiterIn</option><option value="office">Objektleitung</option></select>
       <button class="btn small" type="submit">+ anlegen</button>
     </form>
     <p class="small muted">Benutzername wird „Vorname.Nachname“. Das Startpasswort (Vorschlag oben, änderbar) muss beim ersten Anmelden geändert werden.</p>
   </div>
 
+{% endif %}
+
 <div class="card">
   <h2>Liegenschaften</h2>
   <table><tr><th>Name</th><th>Kleinreparaturen</th><th></th></tr>
-  {% for p in props %}<tr><td><a href="{{ B }}/admin/l/{{ p.id }}">{{ p.name }}</a>{% if not p.active %} <span class="muted">(inaktiv)</span>{% endif %}<br><span class="small muted">{{ p.address }}</span></td>
+  {% for p in props %}<tr><td>{% if user.is_admin or user.can('tasks') or user.can('meters') %}<a href="{{ B }}/admin/l/{{ p.id }}">{{ p.name }}</a>{% else %}{{ p.name }}{% endif %}{% if not p.active %} <span class="muted">(inaktiv)</span>{% endif %}<br><span class="small muted">{{ p.address }}</span></td>
     <td class="small">{% if p.free_mode == 'per_month' %}{{ p.free_minutes }} Min./Monat{% elif p.free_mode == 'per_visit' %}{{ p.free_minutes }} Min./Einsatz{% else %}0 Min.{% endif %}</td>
-    <td><a class="btn small" href="{{ B }}/admin/l/{{ p.id }}/qr">QR-Code</a></td></tr>{% endfor %}
+    <td>{% if user.is_admin %}<a class="btn small" href="{{ B }}/admin/l/{{ p.id }}/qr">QR-Code</a>{% endif %}</td></tr>{% endfor %}
   </table>
-  <p><a class="btn small" href="{{ B }}/admin/l/new">+ Liegenschaft anlegen</a></p>
+  {% if user.is_admin %}<p><a class="btn small" href="{{ B }}/admin/l/new">+ Liegenschaft anlegen</a></p>{% endif %}
 </div>
 
+{% if user.can('reports') %}
 <div class="card">
   <h2>Letzte Einsätze</h2>
   <table><tr><th>Start</th><th>Liegenschaft</th><th>MitarbeiterIn</th><th>Status</th><th>Dauer</th><th>PDF</th></tr>
@@ -64,4 +85,5 @@
   {% else %}<tr><td colspan="6" class="muted">Noch keine Einsätze.</td></tr>{% endfor %}
   </table>
 </div>
+{% endif %}
 {% endblock %}

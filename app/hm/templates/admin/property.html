@@ -3,6 +3,7 @@
 {% block admin %}
 <h1>{{ p.name if p else 'Neue Liegenschaft' }}</h1>
 
+{% if user.is_admin %}
 <div class="card">
   <h2>Stammdaten & Vertrag</h2>
   <form method="post" action="{{ B }}{{ '/admin/l/%d' % p.id if p else '/admin/l/new' }}" enctype="multipart/form-data">
@@ -24,9 +25,13 @@
     <button class="btn primary" type="submit">Speichern</button>
   </form>
 </div>
+{% elif p %}
+<p class="muted">{{ p.address }} · Kleinreparaturen: {{ free_text }}</p>
+{% endif %}
 
 {% if p %}
 <div class="grid2">
+  {% if user.can('tasks') %}
   <div class="card" id="segmente">
     <h2>Segmente / Bereiche</h2>
     <table>{% for s in p.segments %}<tr><td>
@@ -35,11 +40,13 @@
         <button class="btn small" name="action" value="save">✓</button>
         <button class="btn small" name="action" value="up" title="nach oben">↑</button>
         <button class="btn small" name="action" value="down" title="nach unten">↓</button>
-        <button class="btn small danger" name="action" value="delete" onclick="return confirm('Segment löschen? Aufgaben werden „Allgemein“.')">✕</button>
+{% if user.can('delete') %}<button class="btn small danger" name="action" value="delete" onclick="return confirm('Segment löschen? Aufgaben werden „Allgemein“.')">✕</button>{% endif %}
       </form></td></tr>{% endfor %}</table>
     <form method="post" action="{{ B }}/admin/l/{{ p.id }}/segment" class="inline-form" style="margin-top:8px">
       <input type="text" name="name" placeholder="z. B. Tiefgarage" required><button class="btn small">+ Segment</button></form>
   </div>
+  {% endif %}
+  {% if user.can('meters') %}
   <div class="card" id="zaehler">
     <h2>Zähler</h2>
     <table>{% for m in p.meters %}<tr><td>
@@ -47,14 +54,16 @@
         <input type="text" name="name" value="{{ m.name }}"><input type="text" name="number" value="{{ m.number }}" placeholder="Zählernr." style="max-width:150px">
         <button class="btn small" name="action" value="save">✓</button>
         <button class="btn small" name="action" value="toggle">{% if m.active %}aus{% else %}an{% endif %}</button>
-        <button class="btn small danger" name="action" value="delete" onclick="return confirm('Zähler entfernen?')">✕</button>
+{% if user.can('delete') %}<button class="btn small danger" name="action" value="delete" onclick="return confirm('Zähler entfernen?')">✕</button>{% endif %}
       </form>{% if not m.active %}<span class="small muted">inaktiv</span>{% endif %}</td></tr>{% endfor %}</table>
     <form method="post" action="{{ B }}/admin/l/{{ p.id }}/meter" class="inline-form" style="margin-top:8px">
       <input type="text" name="name" placeholder="Bezeichnung, z. B. Allgemeinstrom Treppenhaus Nord" required>
       <input type="text" name="number" placeholder="Zählernr." style="max-width:150px"><button class="btn small">+ Zähler</button></form>
   </div>
+  {% endif %}
 </div>
 
+{% if user.can('tasks') %}
 <div class="card" id="aufgaben">
   <h2>Aufgaben (Reihenfolge = Laufweg)</h2>
   <table><tr><th></th><th>Aufgabe</th><th>Segment</th><th>Wiederholung</th><th>Diese KW</th><th>Nächste Fälligkeit</th><th></th></tr>
@@ -73,7 +82,9 @@
     <button class="btn primary" type="submit">+ Aufgabe anlegen</button>
   </form>
 </div>
+{% endif %}
 
+{% if user.is_admin %}
 <div class="card">
   <h2>QR-Code für den Einstieg vor Ort</h2>
   <img src="{{ B }}/admin/l/{{ p.id }}/qr.png" alt="QR" style="width:160px;float:left;margin-right:16px">
@@ -82,5 +93,6 @@
   <a class="btn small" href="{{ B }}/admin/l/{{ p.id }}/qr" target="_blank">Druckansicht</a>
   <div style="clear:both"></div>
 </div>
+{% endif %}
 {% endif %}
 {% endblock %}

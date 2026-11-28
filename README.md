@@ -43,13 +43,26 @@ Ohne SMTP- und Nextcloud-Daten läuft alles lokal:
   (mindestens 8 Zeichen). Passwort vergessen → Admin setzt ein neues Startpasswort. Das meldet das Konto überall ab.
 - **Mein Profil** (Name oben rechts): Profilfoto hochladen oder entfernen, Passwort ändern.
 - Jede/r sieht nur die **eigenen** Einsätze. Der Admin sieht alle, startet aber selbst keine.
+
+### Rollen
+
+| Ebene | Rolle | Darf |
+|---|---|---|
+| 1 | **Admin** (`admin`) | alles: Liegenschaften, Stammdaten, Titelbilder, QR-Codes, Freikontingente, Aufgaben, Zähler, Konten und Rechte, Nextcloud/Mail, Berichte, Einsätze abbrechen |
+| 2 | **Objektleitung / Disposition** | Verwaltungsbereich nach Häkchen, die der Admin je Konto setzt (Admin → Konten → Rolle): Aufgaben, Intervalle & Bereiche · Zähler · Einsätze, PDFs, CSV & Mail-Log einsehen · Löschen. Neue Objektleitungen bekommen die ersten drei, Löschen nicht. Die Rechte gelten für alle Liegenschaften. Kein Einsatz vor Ort. |
+| 3 | **MitarbeiterIn** | Liegenschaft öffnen, 4 Reiter, Fotos, Kommentare, Abschluss. Keine Stammdaten. |
+
+Was nicht als Häkchen vergeben werden kann, bleibt beim Admin. Mails gehen weiterhin nur an `NOTIFY_EMAIL`.
+Änderungen an Rolle oder Rechten wirken sofort, ohne neue Anmeldung.
 - Ein Gerät bleibt `SESSION_DAYS` (Standard 180) Tage angemeldet. Läuft die Anmeldung ab, während Daten auf die
   Übertragung warten, bleiben sie auf dem Gerät. Nach dem erneuten Anmelden werden sie nachgeliefert.
 - **Abmelden** geht nur, wenn auf dem Gerät nichts mehr auf die Übertragung wartet. Sonst würden die Daten
   später mit dem Konto der nächsten Person geschickt. Beim Abmelden werden die offline gespeicherten Seiten gelöscht.
 - Nach 5 falschen Passwörtern ist das Konto von diesem Gerät für 5 Minuten gesperrt.
-- **Admin-Passwort vergessen:** `docker exec -it hausmeister-app python -m hm.auth reset-admin` setzt ein neues
-  Startpasswort und zeigt es an.
+- **Persönliche Admin-Konten** (z. B. Geschäftsführung): Konten mit `is_admin`. Sie stehen in der Kontenliste
+  als „Admin“ und ändern ihr Passwort selbst. Das generische Konto `admin` bleibt daneben bestehen.
+- **Admin-Passwort vergessen:** `docker exec -it hausmeister-app python -m hm.auth reset-admin [benutzername]`
+  setzt ein neues Startpasswort und zeigt es an (ohne Benutzername: `admin`).
 
 ## Ablauf (MitarbeiterIn)
 
@@ -291,6 +304,7 @@ BASE_URL=http://127.0.0.1:8000 python tests/api_second_visit.py # 2. Einsatz: Mo
 BASE_URL=http://127.0.0.1:8000 python tests/e2e_offline_pwa.py  # Start, Abschluss und Ende komplett offline
 BASE_URL=http://127.0.0.1:8000 python tests/e2e_language.py     # Sprachen: Browsersprache, Flaggen-Umschaltung, offline
 BASE_URL=http://127.0.0.1:8000 python tests/e2e_login.py        # Anmeldung, Profil, Abmelden mit wartenden Daten
+BASE_URL=http://127.0.0.1:8000 python tests/api_roles.py        # Rollen: Objektleitung mit Rechten, Sperren
 ```
 
 Die Tests melden sich mit den Demo-Konten an (siehe `tests/hmtest.py`). Der Testserver braucht

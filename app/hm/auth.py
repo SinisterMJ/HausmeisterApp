@@ -6,8 +6,11 @@
 * Sitzung = zufälliges Token im Cookie (HttpOnly), in der DB liegt nur dessen SHA-256. Gleitende
   Laufzeit SESSION_DAYS – lang, weil die App offline arbeitet und Übertragungen später nachholt.
 
+Weitere Admin-Konten (persönlich, z. B. für die Geschäftsführung) = Konten mit is_admin. Das generische
+Konto „admin“ bleibt davon unberührt.
+
 Notfall (Admin-Passwort vergessen):
-    docker exec -it hausmeister-app python -m hm.auth reset-admin
+    docker exec -it hausmeister-app python -m hm.auth reset-admin [benutzername]   # Standard: admin
 """
 from __future__ import annotations
 
@@ -30,6 +33,24 @@ log = logging.getLogger("hm.auth")
 COOKIE = "hm_session"
 ADMIN_USER = "admin"
 MIN_PASSWORD = 8
+
+# Rechte der Objektleitung (Ebene 2) – vom Admin je Konto vergeben, gelten für alle Liegenschaften.
+# Alles, was hier nicht steht, darf nur der Admin (Liegenschaften, QR-Codes, Konten, Anbindungen …).
+PERMS = {
+    "tasks": "Aufgaben, Intervalle & Bereiche anlegen, bearbeiten, sortieren",
+    "meters": "Zähler pflegen",
+    "reports": "Einsätze, Protokolle (PDF), CSV-Auswertungen & Mail-Log einsehen",
+    "delete": "Löschen erlaubt (Aufgaben, Bereiche, Zähler – im Rahmen der übrigen Rechte)",
+}
+DEFAULT_OFFICE_PERMS = ("tasks", "meters", "reports")   # Löschen nur, wenn ausdrücklich freigegeben
+
+
+def parse_perms(value: str) -> frozenset[str]:
+    return frozenset(p for p in (value or "").split(",") if p in PERMS)
+
+
+def format_perms(perms) -> str:
+    return ",".join(p for p in PERMS if p in set(perms))
 
 # ---------------------------------------------------------------- Passwörter
 
@@ -111,10 +132,11 @@ def ensure_accounts(db) -> None:
         s.username = make_username(db, s.name, s.id)
         db.flush()
         log.info("Benutzername vergeben: %s → %s (Startpasswort im Admin-Bereich setzen)", s.name, s.username)
-    if not db.scalar(select(Staff.id).where(Staff.is_admin)):
+    existing = find_user(db, ADMIN_USER)
+    if existing and not existing.is_admin:
+        raise RuntimeError("Es gibt schon ein Konto „admin“ ohne Admin-Rechte – bitte umbenennen.")
+    if not existing:   # generisches Admin-Konto – unabhängig von persönlichen Admin-Konten
         pw = config.ADMIN_PASSWORD or suggest_password()
-        if find_user(db, ADMIN_USER):
-            raise RuntimeError("Es gibt schon ein Konto „admin“ ohne Admin-Rechte – bitte umbenennen.")
         db.add(Staff(name="Admin", username=ADMIN_USER, password_hash=hash_password(pw), is_admin=True,
                      must_change_pw=not config.ADMIN_PASSWORD))
         if config.ADMIN_PASSWORD:
@@ -219,7 +241,10 @@ def _cli(argv: list[str]) -> int:
     init_db()
     with SessionLocal() as db:
         ensure_accounts(db)
-        admin = db.scalar(select(Staff).where(Staff.is_admin).order_by(Staff.id))
+        admin = find_user(db, argv[1] if len(argv) > 1 else ADMIN_USER)
+        if not admin or not admin.is_admin:
+            print("Kein Admin-Konto mit diesem Benutzernamen.")
+            return 1
         pw = suggest_password()
         set_password(db, admin, pw, must_change=True)
         end_other_sessions(db, admin.id)

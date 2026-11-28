@@ -13,8 +13,8 @@
     <tr><td>Kleinreparaturen</td><td>{{ s.billing.repair_minutes }} Min., davon frei {{ s.billing.free_used }} → berechenbar {{ s.billing.billable }} Min.</td></tr>
   </table>
   <div class="row" style="margin-top:10px">
-    {% if v.status == 'open' %}<form method="post" action="{{ B }}/admin/e/{{ v.id }}/abort"><button class="btn danger" onclick="return confirm('Einsatz abbrechen?')">Einsatz abbrechen</button></form>{% endif %}
-    {% if v.pdf_filename %}<form method="post" action="{{ B }}/admin/e/{{ v.id }}/upload-retry"><button class="btn">Upload wiederholen</button></form>{% endif %}
+    {% if v.status == 'open' and user.is_admin %}<form method="post" action="{{ B }}/admin/e/{{ v.id }}/abort"><button class="btn danger" onclick="return confirm('Einsatz abbrechen?')">Einsatz abbrechen</button></form>{% endif %}
+    {% if v.pdf_filename and user.is_admin %}<form method="post" action="{{ B }}/admin/e/{{ v.id }}/upload-retry"><button class="btn">Upload wiederholen</button></form>{% endif %}
   </div>
 </div>
 <div class="card">
