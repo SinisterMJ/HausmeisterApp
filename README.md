@@ -34,8 +34,9 @@ Ohne SMTP- und Nextcloud-Daten läuft alles lokal:
 
 ## Anmeldung und Konten
 
-- **Admin:** Benutzername `admin`. Das Passwort ist beim ersten Start `ADMIN_PASSWORD` (leer: Zufallspasswort
-  im Container-Log). Ändern unter Admin → **Passwort ändern**.
+- **Admin:** Benutzername `admin`. Das Passwort kommt **ausschließlich** aus `ADMIN_PASSWORD` in der `.env` und wird
+  bei jedem Start übernommen. In der App lässt es sich nicht ändern. Ändern: `.env` anpassen, Container neu starten
+  (meldet `admin` überall ab). Ist `ADMIN_PASSWORD` leer, kann sich niemand als `admin` anmelden.
 - **MitarbeiterInnen:** Der Admin legt Konten an (Admin → MitarbeiterInnen → Vor- und Nachname, Startpasswort).
   Der Benutzername wird `Vorname.Nachname` (Umlaute als ae/oe/ue, bei Doppelungen mit Ziffer). Beim Anmelden ist
   Groß-/Kleinschreibung egal.
@@ -61,8 +62,13 @@ Was nicht als Häkchen vergeben werden kann, bleibt beim Admin. Mails gehen weit
 - Nach 5 falschen Passwörtern ist das Konto von diesem Gerät für 5 Minuten gesperrt.
 - **Persönliche Admin-Konten** (z. B. Geschäftsführung): Konten mit `is_admin`. Sie stehen in der Kontenliste
   als „Admin“ und ändern ihr Passwort selbst. Das generische Konto `admin` bleibt daneben bestehen.
-- **Admin-Passwort vergessen:** `docker exec -it hausmeister-app python -m hm.auth reset-admin [benutzername]`
-  setzt ein neues Startpasswort und zeigt es an (ohne Benutzername: `admin`).
+- **Konten verwalten** (Startpasswort setzen, deaktivieren, löschen): Jeder Admin verwaltet MitarbeiterInnen und
+  Objektleitungen. Persönliche Admin-Konten verwaltet nur `admin`. Das Konto `admin` selbst kann niemand über die
+  Oberfläche überschreiben, deaktivieren oder löschen. Das eigene Konto löscht man nicht selbst.
+- **Löschen:** Bisherige Einsätze, PDFs und CSV bleiben vollständig (der Name steht im Einsatz). Konten mit offenem
+  Einsatz lassen sich erst löschen, wenn er abgeschlossen oder abgebrochen ist.
+- **Passwort eines persönlichen Admin-Kontos vergessen:** `admin` setzt im Admin-Bereich ein neues Startpasswort.
+  Oder per Kommandozeile: `docker exec -it hausmeister-app python -m hm.auth reset-admin <benutzername>`.
 
 ## Ablauf (MitarbeiterIn)
 

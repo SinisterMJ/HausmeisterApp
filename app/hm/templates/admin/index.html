@@ -38,7 +38,7 @@
         {% elif not s.password_hash %}<span class="badge warn">kein Passwort</span>
         {% elif s.must_change_pw %}<span class="badge warn">Startpasswort</span>
         {% else %}aktiv{% endif %}</td>
-      <td>{% if s.is_admin %}<span class="small muted">{{ 'eigenes Konto' if s.id == user.id else 'Admin-Konto – Passwort nur selbst oder per reset-admin' }}</span>{% else %}
+      <td>{% if not can_manage(user, s) %}<span class="small muted">{{ 'eigenes Konto' if s.id == user.id else 'Admin-Konto – verwaltet nur „admin“' }}</span>{% else %}
         <details class="pwreset"><summary class="btn small">Startpasswort …</summary>
           <form method="post" action="{{ B }}/admin/staff/{{ s.id }}/password" class="inline-form">
             <input type="text" name="password" value="{{ pw_suggest() }}" minlength="8" required autocomplete="off">
@@ -46,7 +46,11 @@
           </form>
           <p class="small muted">Meldet {{ s.name }} auf allen Geräten ab.</p>
         </details>
-        <form method="post" action="{{ B }}/admin/staff/{{ s.id }}/toggle" style="display:inline"><button class="btn small">{% if s.active %}deaktivieren{% else %}aktivieren{% endif %}</button></form>{% endif %}
+        <form method="post" action="{{ B }}/admin/staff/{{ s.id }}/toggle" style="display:inline"><button class="btn small">{% if s.active %}deaktivieren{% else %}aktivieren{% endif %}</button></form>
+        <form method="post" action="{{ B }}/admin/staff/{{ s.id }}/delete" style="display:inline"
+              data-confirm="Konto {{ s.username }} ({{ s.name }}) endgültig löschen?&#10;&#10;Bisherige Einsätze und Protokolle bleiben erhalten. Anmelden ist danach nicht mehr möglich."
+              onsubmit="return confirm(this.dataset.confirm)">
+          <button class="btn small danger">löschen</button></form>{% endif %}
       </td></tr>
     {% else %}<tr><td colspan="5" class="muted">Noch keine Konten.</td></tr>{% endfor %}
     </table>

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block home %}/admin{% endblock %}
 {% block mainclass %}wide{% endblock %}
-{% block who %}{{ user.name if user and not user.is_admin else "Admin" }}{% if user and user.is_office %} (Objektleitung){% endif %} · <a href="{{ B }}/passwort">Passwort ändern</a> · <a href="{{ B }}/logout">Abmelden</a>{% endblock %}
+{% block who %}{{ user.name if user and not user.is_admin else "Admin" }}{% if user and user.is_office %} (Objektleitung){% endif %} · {% if user and user.username|lower != 'admin' %}<a href="{{ B }}/passwort">Passwort ändern</a> · {% endif %}<a href="{{ B }}/logout">Abmelden</a>{% endblock %}
 {% block content %}
 <nav class="small" style="margin-bottom:10px">
   <a href="{{ B }}/admin">Übersicht</a>{% if user.is_admin %} · <a href="{{ B }}/admin/l/new">+ Liegenschaft</a>{% endif %}{% if user.can('reports') %} · <a href="{{ B }}/admin/mails">Mail-Log</a> · <a href="{{ B }}/admin/csv">CSV-Auswertungen</a>{% endif %}

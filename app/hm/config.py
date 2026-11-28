@@ -24,8 +24,7 @@ COMPANY_NAME = os.getenv("COMPANY_NAME", "").strip()
 APP_TITLE = f"{COMPANY_NAME} – Hausmeister-App" if COMPANY_NAME else "Hausmeister-App"
 
 # Zugangsschutz: eigene Konten je MitarbeiterIn (siehe auth.py)
-# Anmeldung: Konto „admin“ wird beim ersten Start mit ADMIN_PASSWORD angelegt (leer → Zufallspasswort im Log).
-# Danach ändert der Admin sein Passwort in der App; ADMIN_PASSWORD wird nicht mehr gelesen.
+# Passwort des Kontos „admin“: kommt bei jedem Start aus ADMIN_PASSWORD, in der App nicht änderbar.
 ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "")
 SESSION_DAYS = int(os.getenv("SESSION_DAYS", "") or "180")  # so lange bleibt ein Gerät angemeldet (gleitend)
 

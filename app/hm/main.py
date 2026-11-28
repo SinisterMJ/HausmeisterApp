@@ -357,9 +357,17 @@ def logout(request: Request, db=Depends(get_db)):
     return resp
 
 
+def _env_admin_page(request: Request) -> HTMLResponse:
+    return render("message.html", request, admin=True, title="Passwort von „admin“", back="/admin",
+                  text="Das Passwort des Kontos „admin“ wird ausschließlich über ADMIN_PASSWORD in der .env festgelegt\n"
+                       "(Container danach neu starten). In der App lässt es sich nicht ändern.")
+
+
 @app.get("/passwort", response_class=HTMLResponse)
 def password_page(request: Request, next: str = ""):
     u = request.state.user
+    if u.username.lower() == auth.ADMIN_USER:
+        return _env_admin_page(request)
     return render("password.html", request, admin=u.backoffice, first=u.must_change_pw, error=None,
                   next_url=_safe_next(next) if next else "")
 
@@ -368,6 +376,8 @@ def password_page(request: Request, next: str = ""):
 def password_submit(request: Request, current: str = Form(""), new: str = Form(""), confirm: str = Form(""),
                     next: str = Form(""), db=Depends(get_db)):
     u = request.state.user
+    if u.username.lower() == auth.ADMIN_USER:
+        return _env_admin_page(request)
     staff = db.get(Staff, u.id)
     error = None
     # beim Pflichtwechsel wurde das (Start-)Passwort gerade eingegeben – keine zweite Abfrage
@@ -789,7 +799,7 @@ def admin_index(request: Request, pw: str = "", db=Depends(get_db)):
     staff = db.scalars(select(Staff).where(func.lower(Staff.username) != auth.ADMIN_USER)
                        .order_by(Staff.is_admin.desc(), Staff.name)).all()
     visits = db.scalars(select(Visit).order_by(Visit.started_at.desc()).limit(50)).all()
-    return render("admin/index.html", request, props=props, staff=staff, visits=visits,
+    return render("admin/index.html", request, props=props, staff=staff, visits=visits, can_manage=can_manage,
                   smtp_on=config.smtp_enabled(), nc_on=config.nextcloud_enabled(),
                   pw_suggest=auth.suggest_password, pw_changed=bool(pw))
 
@@ -821,11 +831,23 @@ def admin_staff_add(request: Request, first_name: str = Form(""), last_name: str
     return _credentials_page(request, "Konto angelegt", s, password)
 
 
+def can_manage(actor: User, target: Staff | None) -> bool:
+    """Darf actor das Konto target verwalten (Startpasswort, deaktivieren, löschen)?
+    „admin“ selbst ist unantastbar; persönliche Admin-Konten verwaltet nur „admin“; sich selbst niemand."""
+    if not target or not actor.is_admin or target.id == actor.id:
+        return False
+    if (target.username or "").lower() == auth.ADMIN_USER:
+        return False
+    if target.is_admin:
+        return actor.username.lower() == auth.ADMIN_USER
+    return True
+
+
 @app.post("/admin/staff/{sid}/password", response_class=HTMLResponse)
 def admin_staff_password(sid: int, request: Request, password: str = Form(""), db=Depends(get_db)):
     s = db.get(Staff, sid)
-    if not s or s.is_admin:
-        raise HTTPException(404)
+    if not can_manage(request.state.user, s):
+        raise HTTPException(403, "Keine Berechtigung")
     if auth.password_problem(password):
         return render("message.html", request, admin=True, title="Nicht geändert", back="/admin#staff",
                       text=f"Das Startpasswort muss mindestens {auth.MIN_PASSWORD} Zeichen haben.")
@@ -839,8 +861,8 @@ def admin_staff_password(sid: int, request: Request, password: str = Form(""), d
 async def admin_staff_role(sid: int, request: Request, db=Depends(get_db)):
     """Rolle (MitarbeiterIn / Objektleitung) und Rechte der Objektleitung setzen."""
     s = db.get(Staff, sid)
-    if not s or s.is_admin:
-        raise HTTPException(404)
+    if not s or s.is_admin or not request.state.user.is_admin:
+        raise HTTPException(403, "Keine Berechtigung")
     form = await request.form()
     office = form.get("role") == "office"
     if office and not s.is_office:   # gerade zur Objektleitung gemacht → Standardrechte
@@ -854,14 +876,37 @@ async def admin_staff_role(sid: int, request: Request, db=Depends(get_db)):
 
 
 @app.post("/admin/staff/{sid}/toggle")
-def admin_staff_toggle(sid: int, db=Depends(get_db)):
+def admin_staff_toggle(sid: int, request: Request, db=Depends(get_db)):
     s = db.get(Staff, sid)
-    if s and not s.is_admin:
-        s.active = not s.active
-        db.commit()
-        if not s.active:
-            auth.end_other_sessions(db, s.id)
+    if not can_manage(request.state.user, s):
+        raise HTTPException(403, "Keine Berechtigung")
+    s.active = not s.active
+    db.commit()
+    if not s.active:
+        auth.end_other_sessions(db, s.id)
     return _redir("/admin#staff")
+
+
+@app.post("/admin/staff/{sid}/delete", response_class=HTMLResponse)
+def admin_staff_delete(sid: int, request: Request, db=Depends(get_db)):
+    """Konto löschen. Einsätze bleiben erhalten (Name steht im Einsatz, PDF und CSV), nur die Verknüpfung entfällt."""
+    s = db.get(Staff, sid)
+    if not can_manage(request.state.user, s):
+        raise HTTPException(403, "Keine Berechtigung")
+    running = db.scalar(select(func.count(Visit.id)).where(Visit.staff_id == sid, Visit.status.in_(["open", "locked"])))
+    if running:
+        return render("message.html", request, admin=True, title="Nicht gelöscht", back="/admin#staff",
+                      text=f"{s.name} hat noch {running} offene(n) Einsatz/Einsätze.\n"
+                           "Bitte erst abschließen lassen oder im Admin-Bereich abbrechen. Alternativ das Konto deaktivieren.")
+    name, username = s.name, s.username
+    db.execute(Visit.__table__.update().where(Visit.staff_id == sid).values(staff_id=None))
+    auth.end_other_sessions(db, sid)
+    photos.delete_staff(s.photo)
+    db.delete(s)
+    db.commit()
+    log.info("Konto gelöscht: %s (durch %s)", username, request.state.user.username)
+    return render("message.html", request, admin=True, title="Konto gelöscht", back="/admin#staff",
+                  text=f"{name} ({username}) wurde gelöscht.\nBisherige Einsätze und Protokolle bleiben erhalten.")
 
 
 @app.post("/admin/nextcloud-test")

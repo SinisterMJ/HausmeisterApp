@@ -2,15 +2,16 @@
 
 * MitarbeiterInnen melden sich als „Vorname.Nachname“ an (Groß-/Kleinschreibung egal) – mit dem
   Startpasswort vom Admin, das beim ersten Login geändert werden muss.
-* Das Konto „admin“ wird beim ersten Start mit ADMIN_PASSWORD angelegt.
+* Das Konto „admin“: Passwort kommt bei jedem Start aus ADMIN_PASSWORD (.env) und lässt sich in der App
+  nicht ändern. Leer = Anmelden als „admin“ nicht möglich.
 * Sitzung = zufälliges Token im Cookie (HttpOnly), in der DB liegt nur dessen SHA-256. Gleitende
   Laufzeit SESSION_DAYS – lang, weil die App offline arbeitet und Übertragungen später nachholt.
 
 Weitere Admin-Konten (persönlich, z. B. für die Geschäftsführung) = Konten mit is_admin. Das generische
 Konto „admin“ bleibt davon unberührt.
 
-Notfall (Admin-Passwort vergessen):
-    docker exec -it hausmeister-app python -m hm.auth reset-admin [benutzername]   # Standard: admin
+Notfall (Passwort eines persönlichen Admin-Kontos vergessen – „admin“ selbst: ADMIN_PASSWORD in der .env):
+    docker exec -it hausmeister-app python -m hm.auth reset-admin <benutzername>
 """
 from __future__ import annotations
 
@@ -136,14 +137,26 @@ def ensure_accounts(db) -> None:
     if existing and not existing.is_admin:
         raise RuntimeError("Es gibt schon ein Konto „admin“ ohne Admin-Rechte – bitte umbenennen.")
     if not existing:   # generisches Admin-Konto – unabhängig von persönlichen Admin-Konten
-        pw = config.ADMIN_PASSWORD or suggest_password()
-        db.add(Staff(name="Admin", username=ADMIN_USER, password_hash=hash_password(pw), is_admin=True,
-                     must_change_pw=not config.ADMIN_PASSWORD))
-        if config.ADMIN_PASSWORD:
-            log.info("Admin-Konto „admin“ angelegt (Passwort = ADMIN_PASSWORD)")
+        existing = Staff(name="Admin", username=ADMIN_USER, password_hash="", is_admin=True)
+        db.add(existing)
+        log.info("Admin-Konto „admin“ angelegt")
+    # Passwort von „admin“ kommt ausschließlich aus der .env – bei jedem Start abgleichen
+    existing.must_change_pw = False
+    changed = False
+    if config.ADMIN_PASSWORD and not verify_password(config.ADMIN_PASSWORD, existing.password_hash):
+        changed = bool(existing.password_hash)
+        existing.password_hash = hash_password(config.ADMIN_PASSWORD)
+    elif not config.ADMIN_PASSWORD:
+        if existing.password_hash:
+            changed = True
+            log.warning("ADMIN_PASSWORD ist leer – Anmelden als „admin“ ist deaktiviert")
         else:
-            log.warning("Admin-Konto „admin“ angelegt – Startpasswort: %s (beim ersten Login ändern)", pw)
+            log.warning("ADMIN_PASSWORD ist leer – Anmelden als „admin“ ist nicht möglich")
+        existing.password_hash = ""
     db.commit()
+    if changed:   # Passwort in der .env geändert → überall abmelden
+        end_other_sessions(db, existing.id)
+        log.info("Passwort von „admin“ aus ADMIN_PASSWORD übernommen – alle admin-Sitzungen beendet")
 
 
 # ---------------------------------------------------------------- Sitzungen
@@ -241,7 +254,11 @@ def _cli(argv: list[str]) -> int:
     init_db()
     with SessionLocal() as db:
         ensure_accounts(db)
-        admin = find_user(db, argv[1] if len(argv) > 1 else ADMIN_USER)
+        if len(argv) < 2 or argv[1].lower() == ADMIN_USER:
+            print("Das Passwort von „admin“ kommt aus ADMIN_PASSWORD in der .env – dort ändern und Container neu starten.\n"
+                  "Für persönliche Admin-Konten: reset-admin <benutzername>")
+            return 2
+        admin = find_user(db, argv[1])
         if not admin or not admin.is_admin:
             print("Kein Admin-Konto mit diesem Benutzernamen.")
             return 1
