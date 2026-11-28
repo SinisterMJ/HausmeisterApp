@@ -1,8 +1,11 @@
-/* Einsatz-Seite: 4 Pflicht-Reiter, Fotos über die Outbox, lokaler Snapshot für Offline-Betrieb. */
+/* Einsatz-Seite: 4 Pflicht-Reiter, Fotos über die Outbox, lokaler Snapshot für Offline-Betrieb.
+ * Ohne Netz: Start (property.html), Abschluss und Ende laufen ebenfalls über die Outbox. In der
+ * Offline-Hülle (/offline/einsatz, vom Service Worker für /e/<id> geliefert) ist HM_STATE null
+ * und der Zustand kommt komplett aus IndexedDB. */
 (function () {
   'use strict';
-  const SERVER = window.HM_STATE;
-  const VID = SERVER.visit_id;
+  const SERVER = window.HM_STATE;   // null = Offline-Hülle
+  const VID = SERVER ? SERVER.visit_id : (location.pathname.match(/\/e\/([0-9a-f-]{36})/) || [])[1];
   const BASE = window.HM_BASE || '';
   const API = `${BASE}/api/e/${VID}`;
   const TAB_LABELS = { 1: 'Hausmeister-Aufgaben', 2: 'Winterdienst & Sondereinsätze', 3: 'Zählerstände', 4: 'Material & Kleinreparaturen' };
@@ -40,13 +43,17 @@
   }
   const now = () => String(Date.now());
   let snapTimer = null;
-  function saveSnapshot() {
+  function saveSnapshot(immediate) {
     clearTimeout(snapTimer);
+    if (immediate) return Outbox.saveSnapshot(VID, S).catch(() => {});
     snapTimer = setTimeout(() => Outbox.saveSnapshot(VID, S).catch(() => {}), 150);
   }
-  function send(method, path, data) {
-    saveSnapshot();
-    return Outbox.enqueue({ visit: VID, kind: 'data', method, url: API + path,
+  // beim Verlassen/Wegwischen der App sofort sichern (sonst ginge die letzte Änderung verloren)
+  addEventListener('pagehide', () => saveSnapshot(true));
+  document.addEventListener('visibilitychange', () => { if (document.hidden) saveSnapshot(true); });
+  function send(method, path, data, kind) {
+    saveSnapshot(true);
+    return Outbox.enqueue({ visit: VID, kind: kind || 'data', method, url: API + path,
       json: data === undefined ? undefined : JSON.stringify(data),
       headers: { 'Content-Type': 'application/json', 'X-Client-Time': now() } });
   }
@@ -327,12 +334,87 @@
     await Outbox.flush();
     const p = await Outbox.pending(VID);
     btn.disabled = false; btn.textContent = 'Zum Abschluss →';
-    if (p.total) { alert(`Es warten noch ${p.total} Änderungen (${p.photos} Fotos) auf Verbindung. Abschluss ist erst möglich, wenn alles übertragen ist.`); return; }
-    location.href = `${BASE}/e/${VID}/abschluss`;
+    if (!p.total && SERVER) { location.href = `${BASE}/e/${VID}/abschluss`; return; }  // online: Zusammenfassung vom Server
+    if (![1, 2, 3, 4].every(validate)) return;
+    openOfflineFinish(p);
+  }
+
+  // ------------------------------------------------------------ Abschluss & Ende ohne Verbindung
+  const fmtTime = (ms) => new Date(ms).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+
+  function openOfflineFinish(p) {
+    const dlg = document.getElementById('offlineDlg');
+    const tasks = allTasks();
+    const photos = [...tasks.map((t) => t.photos), ...S.winter.map((w) => w.photos), ...S.readings.map((r) => r.photos), ...S.materials.map((m) => m.photos)]
+      .reduce((a, l) => a + l.length, 0);
+    const minutes = S.materials.reduce((a, m) => a + (m.repair_minutes || 0), 0);
+    dlg.querySelector('#offlineWhy').textContent = p.total
+      ? `${p.total} Änderung(en)${p.photos ? `, davon ${p.photos} Foto(s),` : ''} sind noch nicht beim Server ${Outbox.isOnline() ? '(Übertragung läuft)' : '(keine Verbindung)'}. Du kannst trotzdem abschließen – alles wird automatisch nachgeliefert.`
+      : 'Der Server ist gerade nicht erreichbar. Du kannst trotzdem abschließen – alles wird automatisch nachgeliefert.';
+    dlg.querySelector('#offlineSum').replaceChildren(...[
+      `Aufgaben: ${tasks.filter((t) => t.status === 'done').length} erledigt, ${tasks.filter((t) => t.status === 'not_done').length} nicht erledigt`,
+      `Winterdienst: ${S.winter.length ? S.winter.length + ' Einsatz/Einsätze' : 'kein Einsatz'}`,
+      `Zählerstände: ${S.readings.length || 'keine'}`,
+      `Material & Kleinreparaturen: ${S.materials.length ? `${S.materials.length} Position(en), ${minutes} Min.` : 'nichts angefallen'}`,
+      `Fotos: ${photos}`,
+    ].map((t) => h('li', {}, t)));
+    const truth = dlg.querySelector('.truth'), ok = dlg.querySelector('.ok');
+    truth.checked = false; ok.disabled = true;
+    truth.onchange = () => { ok.disabled = !truth.checked; };
+    dlg.querySelector('.cancel').onclick = () => dlg.close();
+    ok.onclick = async () => {
+      ok.disabled = true;
+      S.finalize_at = Date.now();
+      await saveSnapshot(true);
+      await send('POST', '/finalize', { truth: true, offline: true }, 'finalize');
+      dlg.close();
+      renderLocked();
+    };
+    dlg.showModal();
+  }
+
+  async function endOffline() {
+    if (!confirm('Einsatz jetzt beenden? Damit stoppt die Zeitmessung.')) return;
+    S.ended_at = Date.now();
+    await saveSnapshot(true);
+    await send('POST', '/end', {}, 'end');
+    renderLocked();
+  }
+
+  let lockedRendering = false;
+  async function renderLocked() {
+    if (lockedRendering) return;
+    lockedRendering = true;
+    try {
+      document.getElementById('work').hidden = true;
+      const box = document.getElementById('lockedView');
+      box.hidden = false;
+      const p = await Outbox.pending(VID);
+      const card = h('div', { class: 'card', style: 'text-align:center' },
+        h('div', { class: 'big-ok' }, p.total ? '⏳' : '✅'),
+        h('h1', {}, 'Abschluss vorgemerkt'),
+        h('p', { class: 'muted' }, `Wahrheitsbestätigung um ${fmtTime(S.finalize_at)} Uhr. Änderungen sind nicht mehr möglich.`),
+        p.total
+          ? h('div', { class: 'notice warn small' }, `⏳ ${p.total} Übertragung(en)${p.photos ? `, davon ${p.photos} Foto(s)` : ''} `
+              + (Outbox.isOnline() ? 'werden gerade übertragen …' : 'warten auf Verbindung.')
+              + ' Danach wird das Protokoll automatisch erstellt und in der Nextcloud abgelegt. Die App darf dafür geschlossen werden'
+              + ('SyncManager' in window ? '.' : ', muss aber mit Netz noch einmal geöffnet werden.'))
+          : h('div', { class: 'notice small' }, '✓ Alles übertragen – das Protokoll wird erstellt.'));
+      if (!S.ended_at) {
+        card.append(h('button', { type: 'button', class: 'btn primary block', onclick: endOffline }, '■ Einsatz beenden / Abschließen'),
+          h('p', { class: 'small muted' }, 'Erst dieser Klick stoppt die Zeitmessung (Uhrzeit des Handys).'));
+      } else {
+        const mins = Math.round((S.ended_at - (S.started_at || S.ended_at)) / 6e4);
+        card.append(h('p', { class: 'notice' }, `Einsatz beendet um ${fmtTime(S.ended_at)} Uhr` + (S.started_at ? ` (Dauer ${mins} Min.)` : '') + '.'));
+      }
+      card.append(h('a', { class: 'btn block', href: `${BASE}/`, style: 'margin-top:8px' }, 'Zur Übersicht'));
+      box.replaceChildren(card);
+    } finally { lockedRendering = false; }
   }
 
   // ------------------------------------------------------------ Sync-Anzeige
   async function renderSync() {
+    if (S.finalize_at) return renderLocked();
     const el = document.getElementById('sync');
     const p = await Outbox.pending(VID);
     const errs = Outbox.errors.filter((e) => e.it.visit === VID);
@@ -354,28 +436,65 @@
     }
   }
   Outbox.on((type, detail) => {
-    if (type === 'sent') markSent(detail);
-    if (type === 'error' && detail.status === 409) { alert('Dieser Einsatz ist bereits abgeschlossen.'); location.href = `${BASE}/e/${VID}/fertig`; }
+    const it = (detail && (detail.it || detail)) || {};
+    if (it.visit && it.visit !== VID) return renderSync();
+    if (type === 'sent') {
+      markSent(it);
+      // Protokoll erstellt bzw. Ende angekommen → Server-Seite zeigt den endgültigen Stand
+      if ((it.kind === 'finalize' && !S.ended_at) || it.kind === 'end') { location.href = `${BASE}/e/${VID}/fertig`; return; }
+    }
+    if (type === 'error' && it.kind === 'start') alert(`Der offline gestartete Einsatz wurde vom Server abgelehnt: ${detail.msg}`);
+    if (type === 'error' && it.kind === 'finalize') {
+      S.finalize_at = null; S.ended_at = null; saveSnapshot(true);
+      alert(`Der Abschluss wurde vom Server abgelehnt: ${detail.msg}\nBitte prüfen und erneut abschließen.`);
+      document.getElementById('lockedView').hidden = true; document.getElementById('work').hidden = false;
+      show(current);
+    } else if (type === 'error' && detail.status === 409 && it.kind !== 'end') {
+      alert('Dieser Einsatz ist bereits abgeschlossen.'); location.href = `${BASE}/e/${VID}/fertig`; return;
+    }
     renderSync();
   });
 
   // ------------------------------------------------------------ Start
+  function renderHero() {
+    const hero = document.getElementById('hero');
+    const p = S.property || {};
+    hero.querySelector('.pname').textContent = p.name || 'Einsatz';
+    if (S.started_at) hero.querySelector('.pmeta').textContent = `Einsatz seit ${fmtTime(S.started_at)} Uhr · ${S.staff_name || ''}`;
+    if (p.title_url && !hero.querySelector('img')) hero.prepend(h('img', { src: p.title_url, alt: '', style: 'max-height:140px' }));
+    if (S.offline_start && !SERVER) hero.querySelector('.cap').append(' ', h('span', { class: 'offline-badge' }, 'offline gestartet'));
+  }
+
   async function init() {
-    const snap = await Outbox.loadSnapshot(VID).catch(() => null);
+    const snap = VID ? await Outbox.loadSnapshot(VID).catch(() => null) : null;
     const pend = await Outbox.pending(VID);
-    if (snap && (pend.total > 0 || snap.saved_at > SERVER.server_time)) {
+    let rejected = false;
+    if (!SERVER && !snap) {
+      document.getElementById('work').hidden = true;
+      document.getElementById('missing').hidden = false;
+      return;
+    }
+    if (!SERVER || (snap && (pend.total > 0 || snap.saved_at > SERVER.server_time))) {
       S = snap.state;            // lokale (neuere) Daten haben Vorrang
       const ids = new Set(pend.photoIds);
       const lists = [...S.groups.flatMap((g) => g.items.map((t) => t.photos)), ...S.winter.map((w) => w.photos), ...S.readings.map((r) => r.photos), ...S.materials.map((m) => m.photos)];
       for (const l of lists) for (const ph of l) if (!ids.has(ph.id)) { ph.pending = false; ph.url = ph.url || `${BASE}/photo/${VID}/${ph.id}`; }
+    } else if (snap && snap.state.finalize_at) {
+      rejected = true;           // Server kennt den Einsatz noch als offen, obwohl nichts mehr wartet
     }
-    S.server_time = SERVER.server_time;
+    if (SERVER) S.server_time = SERVER.server_time;
+    if (snap && snap.state.offline_start) S.offline_start = true;
+    renderHero();
     document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => show(Number(b.dataset.tab))));
     document.getElementById('confirmBtn').addEventListener('click', confirmTab);
     document.getElementById('finishBtn').addEventListener('click', goFinish);
     current = [1, 2, 3, 4].find((i) => !S.confirmed[i]) || 4;
     [1, 2, 3, 4].forEach((n) => { if (n !== current) { const p = document.getElementById(`tab${n}`); p.replaceChildren(); } });
-    show(current);
+    if (rejected) {
+      document.getElementById('sync').insertAdjacentElement('beforebegin', h('div', { class: 'notice warn' },
+        'Der ohne Verbindung vorgemerkte Abschluss wurde vom Server nicht angenommen. Bitte die Angaben prüfen und erneut abschließen.'));
+    }
+    if (S.finalize_at) renderLocked(); else show(current);
     saveSnapshot();
     Outbox.persist();
     renderSync();

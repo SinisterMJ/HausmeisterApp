@@ -153,10 +153,11 @@ with sync_playwright() as pw:
     assert pending["photos"] == 4, pending
     page.screenshot(path=f"{SHOTS}/06_alles_offline.png", full_page=True)
 
-    step("Abschluss offline versuchen → muss blockieren")
+    step("Abschluss offline → Dialog „Abschluss ohne Verbindung“ (hier abbrechen, Online-Weg testen)")
     page.click("#finishBtn")
-    time.sleep(1)
+    expect(page.locator("#offlineDlg")).to_be_visible()
     assert "/abschluss" not in page.url
+    page.click("#offlineDlg .cancel")
 
     step("ONLINE → Outbox wird automatisch geleert")
     ctx.set_offline(False)

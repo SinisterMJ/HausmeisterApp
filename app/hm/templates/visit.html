@@ -1,11 +1,18 @@
 {% extends "base.html" %}
-{% block title %}Einsatz {{ p.name }}{% endblock %}
+{% block title %}Einsatz{% if p %} {{ p.name }}{% endif %}{% endblock %}
 {% block content %}
-<div class="hero">
-  {% if p.title_image %}<img src="{{ B }}/title/{{ p.id }}" alt="Titelbild {{ p.name }}" style="max-height:140px">{% endif %}
-  <div class="cap"><strong>{{ p.name }}</strong> · <span class="muted small">Einsatz seit {{ v.started_at|time }} Uhr · {{ v.staff_name }}</span>
+<div class="hero" id="hero">
+  {% if p and p.title_image %}<img src="{{ B }}/title/{{ p.id }}" alt="Titelbild {{ p.name }}" style="max-height:140px">{% endif %}
+  <div class="cap"><strong class="pname">{% if p %}{{ p.name }}{% endif %}</strong> · <span class="muted small pmeta">{% if v %}Einsatz seit {{ v.started_at|time }} Uhr · {{ v.staff_name }}{% endif %}</span>
     <br><span class="small muted" id="progress"></span></div>
 </div>
+<div id="missing" class="card" hidden>
+  <h2>Einsatz nicht gefunden</h2>
+  <p>Dieser Einsatz ist auf diesem Gerät nicht gespeichert und der Server ist gerade nicht erreichbar.</p>
+  <a class="btn block" href="{{ B }}/">Zur Übersicht</a>
+</div>
+<div id="lockedView" hidden></div>
+<div id="work">
 <p class="notice small" id="installHint" hidden>Tipp: Für zuverlässiges Offline-Arbeiten die App über das Browser-Menü „Zum Startbildschirm hinzufügen“ installieren und nur dort arbeiten.</p>
 <nav class="tabs" aria-label="Reiter">
   <button type="button" data-tab="1"><span class="n">1/4</span>Aufgaben</button>
@@ -22,6 +29,19 @@
   <button type="button" class="btn primary block" id="confirmBtn">Bestätigen & Weiter</button>
   <p style="margin:8px 0 0"><button type="button" class="btn primary block" id="finishBtn" hidden>Zum Abschluss →</button></p>
 </div>
+</div>
+<dialog id="offlineDlg">
+  <h2>Abschluss ohne Verbindung</h2>
+  <p class="small" id="offlineWhy"></p>
+  <ul class="sumlist small" id="offlineSum"></ul>
+  <p class="small muted">Das Protokoll (PDF) wird erstellt, gesperrt, in der Nextcloud abgelegt und per Mail verschickt, sobald alle Daten
+    beim Server angekommen sind. Ab jetzt sind keine Änderungen mehr möglich.</p>
+  <label class="check"><input type="checkbox" class="truth"> Alle Angaben wurden wahrheitsgemäß vor Ort geprüft.</label>
+  <div class="row" style="margin-top:12px">
+    <button type="button" class="btn cancel">Zurück</button>
+    <button type="button" class="btn primary ok" disabled>Abschließen</button>
+  </div>
+</dialog>
 <dialog id="reasonDlg">
   <h2>Nicht abgehakte Aufgaben</h2>
   <p>Diese Aufgaben haben noch keinen Status. Sie werden als <strong>nicht erledigt</strong> markiert und rutschen in die nächste KW:</p>

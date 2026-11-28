@@ -9,7 +9,7 @@
     <tr><td>Start / Ende</td><td>{{ v.started_at|dts }} – {{ v.ended_at|dts }}</td></tr>
     <tr><td>Reiter bestätigt</td><td>{% for i in range(1, 5) %}{{ i }}: {{ v['tab%d_at' % i]|time }}&nbsp; {% endfor %}</td></tr>
     <tr><td>PDF</td><td>{% if v.pdf_filename %}<a href="{{ B }}/admin/pdf/{{ v.pdf_filename }}">{{ v.pdf_filename }}</a><br><code class="small">SHA-256 {{ v.pdf_sha256 }}</code>{% else %}–{% endif %}</td></tr>
-    <tr><td>Ablage</td><td>{{ v.upload_status or '–' }}</td></tr>
+    <tr><td>Ablage</td><td>{{ v.upload_status or '–' }}{% if v.upload_pending %}<br><span class="badge warn">wird automatisch wiederholt</span>{% endif %}</td></tr>
     <tr><td>Kleinreparaturen</td><td>{{ s.billing.repair_minutes }} Min., davon frei {{ s.billing.free_used }} → berechenbar {{ s.billing.billable }} Min.</td></tr>
   </table>
   <div class="row" style="margin-top:10px">

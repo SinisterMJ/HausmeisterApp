@@ -58,7 +58,10 @@ TSA_USERNAME = os.getenv("TSA_USERNAME", "") or None
 TSA_PASSWORD = os.getenv("TSA_PASSWORD", "") or None
 TSA_WRITE_JSON = _bool("TSA_WRITE_JSON", False)
 
-PHOTO_MAX_BYTES =int(os.getenv("PHOTO_MAX_BYTES", str(15 * 1024 * 1024)))
+# Gescheiterte Nextcloud-Uploads (PDF, CSV) automatisch wiederholen: Prüfintervall in Sekunden (0 = aus)
+UPLOAD_RETRY_SECONDS = int(os.getenv("UPLOAD_RETRY_SECONDS", "") or "300")
+
+PHOTO_MAX_BYTES = int(os.getenv("PHOTO_MAX_BYTES", str(15 * 1024 * 1024)))
 
 PHOTO_DIR = DATA_DIR / "photos"
 TITLE_DIR = DATA_DIR / "titles"

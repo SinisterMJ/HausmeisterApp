@@ -6,8 +6,10 @@ import io
 import json
 import logging
 import tempfile
+import threading
+import time
 from collections import OrderedDict
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
@@ -15,8 +17,8 @@ from sqlalchemy import select
 
 from . import config, nextcloud, photos, util
 from .mailer import send_mail
-from .models import (AuditLog, MaterialEntry, Message, Meter, MeterReading, Photo, Property, Task,
-                     TaskResult, Visit, WinterEntry, utcnow)
+from .models import (AuditLog, MaterialEntry, Message, Meter, MeterReading, PendingCsv, Photo, Property,
+                     SessionLocal, Task, TaskResult, Visit, WinterEntry, utcnow)
 from .schedule import due_tasks, recurrence_label
 
 log = logging.getLogger("hm.services")
@@ -63,17 +65,55 @@ def compute_due(db, prop: Property, on: date | None = None):
     return due_tasks(prop.tasks, done_occurrences(db, prop.id), on)
 
 
-def start_visit(db, prop: Property, staff_id: int | None, staff_name: str) -> Visit:
-    due = compute_due(db, prop)
-    v = Visit(property_id=prop.id, staff_id=staff_id, staff_name=staff_name,
-              due_snapshot=json.dumps([{"task_id": d.task_id, "occurrence": d.occurrence.isoformat(),
-                                        "carried_over": d.carried_over} for d in due]))
+def start_visit(db, prop: Property, staff_id: int | None, staff_name: str, *, visit_id: str | None = None,
+                started_at: datetime | None = None, client_due: list[dict] | None = None,
+                client_time: datetime | None = None) -> Visit:
+    """Einsatz anlegen. Offline gestartete Einsätze bringen ihre ID, die Startzeit des Geräts und die
+    Aufgabenliste mit, die auf dem Gerät angezeigt wurde (nur Aufgaben dieser Liegenschaft zählen)."""
+    if client_due is not None:
+        known = {t.id for t in prop.tasks if t.active}
+        snap, seen = [], set()
+        for d in client_due:
+            try:
+                tid, occ = int(d["task_id"]), date.fromisoformat(str(d["occurrence"]))
+            except (KeyError, TypeError, ValueError):
+                continue
+            if tid in known and tid not in seen:
+                seen.add(tid)
+                snap.append({"task_id": tid, "occurrence": occ.isoformat(), "carried_over": bool(d.get("carried_over"))})
+    else:
+        on = util.local(started_at).date() if started_at else None
+        snap = [{"task_id": d.task_id, "occurrence": d.occurrence.isoformat(), "carried_over": d.carried_over}
+                for d in compute_due(db, prop, on)]
+    v = Visit(property_id=prop.id, staff_id=staff_id, staff_name=staff_name, due_snapshot=json.dumps(snap))
+    if visit_id:
+        v.id = visit_id
+    if started_at:
+        v.started_at = started_at
     db.add(v)
     db.flush()
     v.property = prop
-    audit(db, v, "einsatz_start", f"{len(due)} fällige Aufgaben")
+    audit(db, v, "einsatz_start", f"{len(snap)} fällige Aufgaben"
+          + (f" (offline gestartet, Gerätezeit {util.fmt_dt(started_at, True)})" if client_due is not None else ""),
+          client_time)
     db.commit()
     return v
+
+
+def plausible_client_time(t: datetime | None, not_before: datetime | None = None,
+                          max_age: timedelta = timedelta(days=7)) -> datetime | None:
+    """Gerätezeit für Start/Ende nur übernehmen, wenn sie plausibel ist (nicht in der Zukunft,
+    nicht vor `not_before`, nicht älter als `max_age`). Sonst None → Serverzeit."""
+    if t is None:
+        return None
+    now = utcnow()
+    if t > now + timedelta(minutes=2) or t < now - max_age:
+        return None
+    if abs(now - t) < timedelta(minutes=1):
+        return None  # live übertragen → Serverzeit ist maßgeblich
+    if not_before and t < not_before:
+        return None
+    return min(t, now)
 
 
 # ---------------------------------------------------------------- Zustand / Zusammenfassung
@@ -143,11 +183,46 @@ def visit_state(db, visit: Visit) -> dict:
     p = visit.property
     return {
         "visit_id": visit.id, "status": visit.status, "server_time": int(utcnow().timestamp() * 1000),
+        "property": {"id": p.id, "name": p.name, "title_url": f"{config.BASE_PATH}/title/{p.id}" if p.title_image else ""},
+        "staff_name": visit.staff_name, "started_at": int(visit.started_at.timestamp() * 1000),
         "confirmed": {str(i): bool(getattr(visit, f"tab{i}_at")) for i in range(1, 5)},
         "groups": groups, "winter": winter, "readings": readings, "materials": materials,
         "messages": messages, "meter_comment": visit.meter_comment,
         "meters": [{"id": m.id, "name": m.name, "number": m.number} for m in p.meters if m.active],
         "free_text": util.free_text(p),
+        "winter_activities": WINTER_ACTIVITIES, "material_choices": MATERIALS,
+    }
+
+
+def offline_template(db, prop: Property) -> dict:
+    """Alles, was das Handy braucht, um an dieser Liegenschaft OFFLINE einen Einsatz zu starten
+    (wird in die Liegenschafts-Seite eingebettet und vom Service Worker mit ihr gespeichert)."""
+    due = compute_due(db, prop)
+    tasks = {t.id: t for t in prop.tasks}
+    carried = [d for d in due if d.carried_over]
+    regular = sorted([d for d in due if not d.carried_over], key=lambda d: tasks[d.task_id].sort)
+
+    def item(d):
+        t = tasks[d.task_id]
+        return {"task_id": t.id, "title": t.title, "description": t.description, "photo_required": t.photo_required,
+                "occurrence": d.occurrence.isoformat(), "carried_over": d.carried_over, "status": None,
+                "reason": "", "photos": []}
+    groups = []
+    if carried:
+        groups.append({"segment": "Übertrag aus der Vorwoche", "carried": True,
+                       "items": [item(d) for d in sorted(carried, key=lambda d: tasks[d.task_id].sort)]})
+    by_seg: OrderedDict[str, list] = OrderedDict()
+    for d in regular:
+        t = tasks[d.task_id]
+        by_seg.setdefault(t.segment.name if t.segment else "Allgemein", []).append(item(d))
+    groups += [{"segment": k, "carried": False, "items": v} for k, v in by_seg.items()]
+    return {
+        "generated_on": util.today_local().isoformat(),
+        "property": {"id": prop.id, "name": prop.name,
+                     "title_url": f"{config.BASE_PATH}/title/{prop.id}" if prop.title_image else ""},
+        "groups": groups,
+        "meters": [{"id": m.id, "name": m.name, "number": m.number} for m in prop.meters if m.active],
+        "free_text": util.free_text(prop),
         "winter_activities": WINTER_ACTIVITIES, "material_choices": MATERIALS,
     }
 
@@ -207,16 +282,25 @@ def render_pdf(db, visit: Visit, out: Path) -> None:
     HTML(string=html, base_url=str(TEMPLATE_DIR)).write_pdf(out)
 
 
-def finalize(db, visit: Visit) -> dict:
+def finalize(db, visit: Visit, client_time: datetime | None = None, offline: bool = False) -> dict:
     """Schritt 2: Wahrheits-Check speichern, PDF erzeugen, sperren, Nextcloud, Mails."""
     if visit.status != "open":
         return {"ok": visit.status in ("locked", "done"), "already": True}
     s = summary(db, visit)
     problems = blockers(db, visit, s)
     if problems:
+        if offline:
+            audit(db, visit, "offline_abschluss_abgelehnt", "; ".join(problems), client_time, commit=True)
+            send_mail(db, f"Offline-Abschluss abgelehnt: {visit.property.name}",
+                      f"Liegenschaft: {visit.property.name}\nMitarbeiterIn: {visit.staff_name}\n"
+                      f"Einsatz gestartet: {util.fmt_dt(visit.started_at)}\n\n"
+                      "Der offline vorgemerkte Abschluss konnte nicht durchgeführt werden:\n"
+                      + "\n".join(f"  – {x}" for x in problems)
+                      + "\n\nDer Einsatz ist weiter offen und muss in der App abgeschlossen werden.", visit_id=visit.id)
         return {"ok": False, "problems": problems}
     visit.truth_at = utcnow()
-    audit(db, visit, "wahrheitsbestaetigung", "Alle Angaben wurden wahrheitsgemäß vor Ort geprüft")
+    audit(db, visit, "wahrheitsbestaetigung", "Alle Angaben wurden wahrheitsgemäß vor Ort geprüft"
+          + (" (offline bestätigt, nachgeliefert)" if offline else ""), client_time)
     name = _pdf_name(db, visit)
     out = config.EXPORT_PDF_DIR / name
     visit.status = "locked"  # ab hier unveränderbar – zuerst sperren, dann rendern
@@ -242,10 +326,11 @@ def finalize(db, visit: Visit) -> dict:
 def upload_pdf(db, visit: Visit) -> bool:
     """PDF samt Zeitstempel in die Nextcloud hochladen. True, wenn es geklappt hat."""
     path = config.EXPORT_PDF_DIR / visit.pdf_filename
-    results, ok = [], False
+    results, ok, pending = [], False, False
     if config.nextcloud_enabled():
         try:
             where, ts = nextcloud.upload_stamped(path, "Protokolle", visit.property.name)
+            pending = ts is None
             if ts is not None:
                 results.append(f"Nextcloud: hochgeladen nach {where} + .tsr "
                                f"(Zeitstempel {util.fmt_dt(ts.gen_time, True)}, Nr. {ts.serial_number})")
@@ -254,12 +339,14 @@ def upload_pdf(db, visit: Visit) -> bool:
                       f"serial={ts.serial_number} tsa={ts.tsa_url}{' (vorhanden)' if ts.reused else ''}")
             else:
                 results.append(f"Nextcloud: hochgeladen nach {where} – OHNE Zeitstempel (TSA-Fehler, "
-                               f"„Upload wiederholen“ holt ihn nach)")
+                               f"wird automatisch nachgeholt)")
             ok = True
         except Exception as e:  # noqa: BLE001
-            results.append(f"Nextcloud: FEHLER – {e}")
+            pending = True
+            results.append(f"Nextcloud: FEHLER – {e} – wird automatisch wiederholt")
     if not results:
         results.append("nur lokal gespeichert (Nextcloud nicht konfiguriert)")
+    visit.upload_pending = pending
     visit.upload_status = " | ".join(results) + f" ({util.fmt_dt(utcnow())})"
     audit(db, visit, "ablage_upload", visit.upload_status)
     db.commit()
@@ -311,12 +398,14 @@ def send_summary_mail(db, visit: Visit, s: dict, attach: bool) -> None:
               attachment=(config.EXPORT_PDF_DIR / visit.pdf_filename) if attach else None, visit_id=visit.id)
 
 
-def end_visit(db, visit: Visit) -> None:
-    """Schritt 3: Einsatz beenden → Zeitmessung stoppt, CSV schreiben."""
+def end_visit(db, visit: Visit, ended_at: datetime | None = None, client_time: datetime | None = None) -> None:
+    """Schritt 3: Einsatz beenden → Zeitmessung stoppt, CSV schreiben. `ended_at` = plausible
+    Gerätezeit, wenn das Ende offline erfasst und erst später übertragen wurde."""
     if visit.status != "locked":
         return
-    visit.status, visit.ended_at = "done", utcnow()
-    audit(db, visit, "einsatz_ende", "")
+    visit.status, visit.ended_at = "done", ended_at or utcnow()
+    audit(db, visit, "einsatz_ende", f"offline beendet, Gerätezeit {util.fmt_dt(ended_at, True)}" if ended_at else "",
+          client_time)
     db.commit()
     write_csv(db, visit.property, util.local(visit.started_at).date())
 
@@ -339,6 +428,7 @@ def write_csv(db, prop: Property, day: date) -> Path:
     data = buf.getvalue().encode("utf-8-sig")
     path.write_bytes(data)
     results = ["lokal gespeichert"]
+    pending = db.get(PendingCsv, (prop.id, day))
     if config.nextcloud_enabled():
         # Die CSV wird bei jedem Einsatzende neu geschrieben → Zeitstempel und Upload auf einer
         # privaten Kopie genau dieser Bytes, damit ein paralleler Abschluss sie nicht ändern kann.
@@ -348,8 +438,95 @@ def write_csv(db, prop: Property, day: date) -> Path:
                 snap.write_bytes(data)
                 _, ts = nextcloud.upload_stamped(snap, "Arbeitszeiten_Liegenschaften")
             results.append("Nextcloud" + (" + .tsr" if ts else " (OHNE Zeitstempel)"))
+            err = "" if ts else "ohne Zeitstempel"
         except Exception as e:  # noqa: BLE001
-            results.append(f"Nextcloud-FEHLER: {e}")
+            results.append(f"Nextcloud-FEHLER: {e} – wird automatisch wiederholt")
+            err = str(e)
+        if err and not pending:
+            db.add(PendingCsv(property_id=prop.id, day=day, last_error=err))
+        elif err:
+            pending.last_error, pending.updated_at = err, utcnow()
+        elif pending:
+            db.delete(pending)
     status = " + ".join(results)
     audit(db, None, "csv_export", f"{path.name}: {status}", commit=True)
     return path
+
+
+# ---------------------------------------------------------------- Uploads automatisch nachholen
+
+_retry_lock = threading.Lock()
+_backoff: dict[str, tuple[int, float]] = {}  # Schlüssel → (Fehlversuche, frühester nächster Versuch)
+
+
+def _due(key: str) -> bool:
+    return _backoff.get(key, (0, 0.0))[1] <= time.monotonic()
+
+
+def _note(key: str, ok: bool) -> None:
+    if ok:
+        _backoff.pop(key, None)
+        return
+    fails = _backoff.get(key, (0, 0.0))[0] + 1
+    wait = min(config.UPLOAD_RETRY_SECONDS * 2 ** (fails - 1), 6 * 3600)
+    _backoff[key] = (fails, time.monotonic() + wait)
+
+
+def retry_pending_uploads(db) -> int:
+    """Gescheiterte PDF-/CSV-Uploads erneut versuchen, sobald die Nextcloud erreichbar ist.
+    Gibt die Zahl der erfolgreich nachgeholten Uploads zurück."""
+    if not config.nextcloud_enabled() or not _retry_lock.acquire(blocking=False):
+        return 0
+    try:
+        visits = [v for v in db.scalars(select(Visit).where(Visit.upload_pending, Visit.pdf_filename != ""))
+                  if _due(f"pdf:{v.id}")]
+        csvs = [c for c in db.scalars(select(PendingCsv)) if _due(f"csv:{c.property_id}:{c.day}")]
+        if not visits and not csvs:
+            return 0
+        if not nextcloud.reachable():
+            log.info("Nextcloud nicht erreichbar – %d PDF(s), %d CSV(s) warten", len(visits), len(csvs))
+            return 0
+        done = 0
+        for v in visits:
+            if not (config.EXPORT_PDF_DIR / v.pdf_filename).is_file():
+                v.upload_pending = False
+                audit(db, v, "ablage_upload", "PDF lokal nicht mehr vorhanden – keine Wiederholung", commit=True)
+                continue
+            upload_pdf(db, v)
+            _note(f"pdf:{v.id}", not v.upload_pending)
+            done += not v.upload_pending
+            if not v.upload_pending:
+                audit(db, v, "ablage_nachgeholt", v.upload_status, commit=True)
+        for c in csvs:
+            prop, key = db.get(Property, c.property_id), f"csv:{c.property_id}:{c.day}"
+            if not prop:
+                db.delete(c)
+                db.commit()
+                continue
+            write_csv(db, prop, c.day)
+            ok = db.get(PendingCsv, (c.property_id, c.day)) is None
+            _note(key, ok)
+            done += ok
+        if done:
+            log.info("%d Nextcloud-Upload(s) nachgeholt", done)
+        return done
+    finally:
+        _retry_lock.release()
+
+
+def start_upload_worker() -> None:
+    """Hintergrund-Thread, der alle UPLOAD_RETRY_SECONDS ausstehende Uploads nachholt."""
+    if config.UPLOAD_RETRY_SECONDS <= 0:
+        return
+
+    def loop():
+        time.sleep(15)  # Start abwarten
+        while True:
+            try:
+                with SessionLocal() as db:
+                    retry_pending_uploads(db)
+            except Exception:  # noqa: BLE001
+                log.exception("Upload-Wiederholung fehlgeschlagen")
+            time.sleep(config.UPLOAD_RETRY_SECONDS)
+
+    threading.Thread(target=loop, name="upload-retry", daemon=True).start()

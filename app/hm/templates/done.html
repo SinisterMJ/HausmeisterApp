@@ -6,8 +6,10 @@
   <h1>Protokoll erfolgreich erstellt und gesichert</h1>
   <p class="muted">{{ p.name }} · {{ v.pdf_filename }}</p>
   <p class="small">Ablage: {{ v.upload_status or '–' }}<br>SHA-256: <code>{{ v.pdf_sha256[:24] }}…</code></p>
+  {% if v.upload_pending %}<p class="notice small">Die Nextcloud-Ablage wird automatisch nachgeholt, sobald sie erreichbar ist.</p>{% endif %}
   {% if v.status == 'locked' %}
-    <form method="post" action="{{ B }}/e/{{ v.id }}/ende">
+    <p class="notice" id="endPending" hidden></p>
+    <form method="post" action="{{ B }}/e/{{ v.id }}/ende" id="endForm">
       <button class="btn primary block" type="submit">■ Einsatz beenden / Abschließen</button>
     </form>
     <p class="small muted">Erst dieser Klick stoppt die Zeitmessung für diese Liegenschaft.</p>
@@ -18,8 +20,30 @@
 </div>
 {% endblock %}
 {% block scripts %}
+<script src="{{ B }}/static/outbox.js"></script>
 <script>
-  // lokalen Snapshot dieses Einsatzes aufräumen
-  (async () => { try { const r = indexedDB.open('hm-outbox' + (window.HM_BASE || ''), 1); r.onsuccess = () => { try { const t = r.result.transaction('snapshots', 'readwrite'); t.objectStore('snapshots').delete('{{ v.id }}'); } catch (e) {} }; } catch (e) {} })();
+(async () => {
+  const B = window.HM_BASE || '', VID = {{ v.id|tojson }};
+  Outbox.dropSnapshot(VID).catch(() => {});   // lokalen Snapshot dieses Einsatzes aufräumen
+  const form = document.getElementById('endForm');
+  if (!form) return;
+  const note = document.getElementById('endPending');
+  const fmt = (ms) => new Date(ms).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  function waiting(ms) {
+    form.hidden = true; note.hidden = false;
+    note.textContent = `Einsatz beendet${ms ? ' um ' + fmt(ms) + ' Uhr' : ''} – ⏳ wird übertragen, sobald Verbindung besteht.`;
+  }
+  const items = await Outbox.pending(VID);
+  if (items.kinds.includes('end')) waiting(null);
+  // Beenden über die Outbox: Endzeit = Klickzeit, klappt auch ohne Netz
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const t = Date.now();
+    await Outbox.enqueue({ visit: VID, kind: 'end', method: 'POST', url: `${B}/api/e/${VID}/end`, json: '{}',
+      headers: { 'Content-Type': 'application/json', 'X-Client-Time': String(t) } });
+    waiting(t);
+  });
+  Outbox.on((type, d) => { const it = (d && (d.it || d)) || {}; if (it.visit === VID && it.kind === 'end' && (type === 'sent' || type === 'error')) location.reload(); });
+})();
 </script>
 {% endblock %}

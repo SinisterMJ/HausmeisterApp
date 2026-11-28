@@ -9,10 +9,16 @@
   <div class="notice">Du hast hier einen offenen Einsatz (gestartet {{ open_visit.started_at|dt }}).</div>
   <a class="btn primary block" href="{{ B }}/e/{{ open_visit.id }}">Einsatz fortsetzen</a>
 {% else %}
-  <form method="post" action="{{ B }}/l/{{ p.id }}/start">
+  <div id="localOpen" hidden>
+    <div class="notice">Auf diesem Gerät läuft hier ein Einsatz (gestartet <span class="when"></span>).</div>
+    <a class="btn primary block" href="#">Einsatz fortsetzen</a>
+  </div>
+  <form method="post" action="{{ B }}/l/{{ p.id }}/start" id="startForm">
     <button class="btn primary block" type="submit">▶ Einsatz starten</button>
   </form>
-  <p class="small muted">Mit dem Start beginnt die Zeitmessung (Server-Zeitstempel).</p>
+  <p class="small muted" id="startNote">Mit dem Start beginnt die Zeitmessung. Ohne Netz startet der Einsatz auf dem Gerät
+    und wird nachgeliefert (Startzeit = Uhrzeit des Handys).</p>
+  <p class="notice warn small" id="staleNote" hidden></p>
 {% endif %}
 <div class="card">
   <h2>Fällig in KW {{ kw }}</h2>
@@ -24,4 +30,74 @@
   {% endfor %}
   <p class="small muted" style="margin-top:10px">Kleinreparaturen: {{ free_text }}</p>
 </div>
+{% endblock %}
+{% block scripts %}
+{% if not open_visit %}
+<script>window.HM_PROPERTY = {{ offline_json|safe }};</script>
+<script src="{{ B }}/static/outbox.js"></script>
+<script>
+(() => {
+  const B = window.HM_BASE || '';
+  const T = window.HM_PROPERTY;
+  const PID = T.property.id;
+  const form = document.getElementById('startForm');
+  const localOpen = document.getElementById('localOpen');
+
+  // Seite aus dem Offline-Speicher von einem anderen Tag? Dann ist die Aufgabenliste evtl. veraltet.
+  const today = new Date(); const iso = new Date(today.getTime() - today.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+  if (T.generated_on !== iso) {
+    const n = document.getElementById('staleNote');
+    n.textContent = `Offline-Stand vom ${new Date(T.generated_on).toLocaleDateString('de-DE')} – die Aufgabenliste kann veraltet sein.`;
+    n.hidden = false;
+  }
+
+  // Läuft für diese Liegenschaft schon ein (offline gestarteter) Einsatz auf diesem Gerät?
+  Outbox.allSnapshots().then((snaps) => {
+    const s = snaps.find((x) => x.state && x.state.offline_start && x.state.property && x.state.property.id === PID && !x.state.ended_at);
+    if (!s) return;
+    localOpen.querySelector('.when').textContent = new Date(s.state.started_at).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' });
+    localOpen.querySelector('a').href = `${B}/e/${s.visit_id}`;
+    localOpen.hidden = false; form.hidden = true; document.getElementById('startNote').hidden = true;
+  }).catch(() => {});
+
+  async function startOffline() {
+    if (!(navigator.serviceWorker && navigator.serviceWorker.controller)) {
+      alert('Ohne Netz kann ein Einsatz nur in der installierten App (über HTTPS) gestartet werden. Bitte später erneut versuchen.');
+      return;
+    }
+    const vid = Outbox.uuid();
+    const started = Date.now();
+    const groups = JSON.parse(JSON.stringify(T.groups));
+    const state = {
+      visit_id: vid, status: 'open', server_time: 0, offline_start: true, started_at: started,
+      property: T.property, staff_name: T.staff.name,
+      confirmed: { 1: false, 2: false, 3: false, 4: false }, groups,
+      winter: [], readings: [], materials: [], messages: [], meter_comment: '',
+      meters: T.meters, free_text: T.free_text, winter_activities: T.winter_activities, material_choices: T.material_choices,
+    };
+    await Outbox.saveSnapshot(vid, state);
+    await Outbox.enqueue({ visit: vid, kind: 'start', method: 'PUT', url: `${B}/api/l/${PID}/start/${vid}`,
+      json: JSON.stringify({ staff_id: T.staff.id, started_at: String(started),
+        tasks: groups.flatMap((g) => g.items).map((t) => ({ task_id: t.task_id, occurrence: t.occurrence, carried_over: t.carried_over })) }),
+      headers: { 'Content-Type': 'application/json', 'X-Client-Time': String(started) } });
+    location.href = `${B}/e/${vid}`;
+  }
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = form.querySelector('button'); btn.disabled = true; btn.textContent = 'Starte …';
+    if (navigator.onLine) {
+      try {   // mit Netz wie bisher: Server legt den Einsatz an
+        const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 8000);
+        const r = await fetch(form.action, { method: 'POST', credentials: 'same-origin', signal: ctl.signal });
+        clearTimeout(t);
+        if (r.ok) { location.href = r.url; return; }
+      } catch (err) { /* → offline */ }
+    }
+    await startOffline();
+    btn.disabled = false; btn.textContent = '▶ Einsatz starten';
+  });
+})();
+</script>
+{% endif %}
 {% endblock %}

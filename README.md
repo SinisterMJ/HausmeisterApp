@@ -41,12 +41,41 @@ Ohne SMTP- und Nextcloud-Daten läuft alles lokal:
    erzeugt und gesperrt, mit Zeitstempel in die Nextcloud hochgeladen und die Mail mit der Abrechnungs-Gegenüberstellung versendet.
 4. **Einsatz beenden**: Erst dieser Klick stoppt die Zeit und schreibt die CSV.
 
+## Als App installieren (PWA)
+
+- **Android/Chrome:** In der Kopfzeile erscheint **📲 App installieren**. Alternativ über das
+  Browser-Menü „App installieren“ bzw. „Zum Startbildschirm hinzufügen“.
+- **iPhone/iPad (Safari):** Teilen → **„Zum Home-Bildschirm“**. Die Startseite zeigt einen Hinweis dazu.
+- Voraussetzung ist **HTTPS** (siehe unten). Danach die App nur noch über das Symbol öffnen.
+
 ## Offline & Fotos
 
 Jede Änderung und jedes Foto geht zuerst in eine **Outbox in IndexedDB** und wird der Reihe nach
 an den Server geschickt. Ohne Netz bleibt alles liegen und wird automatisch nachgeliefert, sobald
 die Verbindung zurück ist. Auslöser sind das `online`-Event, das Zurückholen der App in den
-Vordergrund und ein Timer alle 20 s.
+Vordergrund und ein Timer alle 20 s. Auf **Android/Chrome** überträgt zusätzlich der Service Worker
+per *Background Sync*, auch wenn die App geschlossen ist. Auf iOS gibt es das nicht. Dort muss die App
+mit Netz noch einmal geöffnet werden.
+
+**Ohne Netz geht der komplette Einsatz:**
+
+| Schritt | offline |
+|---|---|
+| Einsatz starten | Liegenschafts-Seite kommt aus dem Cache. Jedes Öffnen der Startseite mit Netz speichert alle Liegenschaften samt Aufgabenliste vorab. Start-ID und Startzeit kommen vom Handy. |
+| Reiter, Fotos, Zähler, Material | wie bisher über die Outbox |
+| Abschluss | Dialog „Abschluss ohne Verbindung“ mit Kurzübersicht und Wahrheits-Haken. Der Abschluss wird vorgemerkt und als letzter Eintrag der Outbox gesendet. Der Server erzeugt dann PDF, Nextcloud-Upload und Mail. |
+| Einsatz beenden | wird mit der Uhrzeit des Klicks nachgeliefert. Die Zeitmessung endet also nicht erst bei der Übertragung. |
+
+- Start- und Endzeit vom Gerät werden nur übernommen, wenn sie plausibel sind: nicht in der Zukunft,
+  nicht älter als 7 Tage, Ende nicht vor dem Start. Sonst gilt die Serverzeit. Im Audit-Log steht
+  beides, inkl. „offline gestartet“ / „offline beendet“.
+- Offline gestartete Einsätze nutzen die Aufgabenliste, die auf dem Handy angezeigt wurde. Ist der
+  Offline-Stand von einem anderen Tag, warnt die Seite.
+- Lehnt der Server einen offline vorgemerkten Abschluss ab (z. B. weil ein Foto beschädigt ankam),
+  bleibt der Einsatz offen. Dann geht eine Mail an `NOTIFY_EMAIL`, und die App zeigt beim nächsten
+  Öffnen einen Hinweis.
+- Die Startseite zeigt unter **„Auf diesem Gerät gespeichert“** Einsätze, die noch nicht vollständig
+  übertragen sind.
 
 - Fotos werden im Browser auf maximal 2000 px verkleinert (ca. 100–500 KB) und mit SHA-256 versehen.
   Der Server prüft die Prüfsumme und antwortet bei Abweichung mit 422.
@@ -54,7 +83,7 @@ Vordergrund und ein Timer alle 20 s.
   nichts doppelt.
 - Ein lokaler Snapshot plus Service Worker sorgt dafür, dass der Einsatz auch nach einem Reload
   ohne Netz weiterläuft. Voraussetzung: Die Seite wurde einmal mit Netz geöffnet.
-- Abschließen geht erst, wenn die Outbox leer ist.
+- Mit Netz und leerer Outbox läuft der Abschluss wie gehabt über die Zusammenfassung vom Server.
 - Im Audit-Log (Admin → Einsatz) steht pro Aktion **Server-Zeit** und **Gerätezeit**.
 
 **Wichtig fürs Handy:** Service Worker (Offline-Reload) und `crypto.subtle` (Foto-Prüfsumme im
@@ -122,6 +151,12 @@ Ist die Nextcloud nicht konfiguriert, bleiben die Dateien nur lokal.
    NEXTCLOUD_APP_PASSWORD=xxxxx-xxxxx-xxxxx-xxxxx-xxxxx
    ```
 4. **Admin → Nextcloud testen.** Damit wird der Ordner `Hausmeister-App` angelegt.
+
+**Nicht erreichbar?** Scheitert ein Upload (Nextcloud down, TSA-Fehler), wird er vorgemerkt.
+Ein Hintergrund-Job prüft alle `UPLOAD_RETRY_SECONDS` (Standard 300 s), ob die Nextcloud wieder
+erreichbar ist, und lädt PDFs (inkl. `.tsr`) und Tages-CSVs dann nach. Bei Dauerfehlern verlängert
+sich der Abstand bis auf 6 h. Im Admin-Bereich steht beim Einsatz „wird automatisch wiederholt“.
+**Upload wiederholen** geht weiterhin von Hand.
 5. Den Ordner `Hausmeister-App` vom Benutzer `hausmeister-app` aus mit den Personen **teilen**, die die Protokolle lesen sollen
    (lesend reicht).
 
@@ -220,6 +255,7 @@ pip install playwright httpx pillow && playwright install chromium
 # frische DB mit SEED_DEMO=true, App auf :8000
 BASE_URL=http://127.0.0.1:8000 python tests/e2e_browser.py      # kompletter Durchlauf inkl. Offline-Phase
 BASE_URL=http://127.0.0.1:8000 python tests/api_second_visit.py # 2. Einsatz: Monatskontingent, _2.pdf, CSV
+BASE_URL=http://127.0.0.1:8000 python tests/e2e_offline_pwa.py  # Start, Abschluss und Ende komplett offline
 python tests/timestamping_local_tsa.py   # Zeitstempel offline gegen lokale Test-TSA (braucht openssl, asn1crypto, httpx)
 ```
 
@@ -240,6 +276,6 @@ app/hm/services.py    Einsatz-Logik, PDF, Abschluss, CSV
 app/hm/nextcloud.py   Nextcloud-Upload (WebDAV) inkl. .tsr
 app/hm/timestamping.py RFC-3161-Zeitstempel (DigiCert), Prüfung per openssl
 app/hm/mailer.py      SMTP bzw. Mail-Log
-app/hm/static/        outbox.js (Offline-Puffer), visit.js (4 Reiter), sw.js, CSS
+app/hm/static/        outbox.js (Offline-Puffer, auch im SW), visit.js (4 Reiter), sw.js, pwa.js, CSS
 app/hm/templates/     Jinja-Templates inkl. pdf.html (WeasyPrint)
 ```

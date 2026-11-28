@@ -1,16 +1,24 @@
-/* Outbox: alle Schreibvorgänge (inkl. Fotos) landen zuerst in IndexedDB und werden der Reihe
- * nach an den Server geschickt. Ohne Netz bleibt alles liegen und wird bei Verbindung
- * automatisch nachgeliefert. Alle Server-Endpunkte sind idempotent (Client-UUIDs). */
+/* Outbox: alle Schreibvorgänge (inkl. Fotos, Start, Abschluss, Ende) landen zuerst in IndexedDB
+ * und werden der Reihe nach an den Server geschickt. Ohne Netz bleibt alles liegen und wird bei
+ * Verbindung automatisch nachgeliefert. Alle Server-Endpunkte sind idempotent (Client-UUIDs).
+ *
+ * Läuft in der Seite UND im Service Worker (importScripts): Dort übernimmt Background Sync
+ * (Android/Chrome) die Übertragung auch dann, wenn die App geschlossen ist. Eine Web Lock sorgt
+ * dafür, dass immer nur ein Kontext gleichzeitig sendet. */
 (function () {
   'use strict';
-  const DB_NAME = 'hm-outbox' + (window.HM_BASE || '');
+  const G = self;                                   // window bzw. ServiceWorkerGlobalScope
+  const IN_PAGE = typeof document !== 'undefined';
+  const DB_NAME = 'hm-outbox' + (G.HM_BASE || '');
+  const LOCK = 'hm-outbox-flush' + (G.HM_BASE || '');
+  const SYNC_TAG = 'hm-outbox';
   let dbPromise = null;
   let memory = null; // Fallback ohne IndexedDB (z. B. privater Modus)
 
   function openDb() {
     if (dbPromise) return dbPromise;
     dbPromise = new Promise((resolve, reject) => {
-      if (!('indexedDB' in window)) return reject(new Error('kein IndexedDB'));
+      if (!('indexedDB' in G)) return reject(new Error('kein IndexedDB'));
       const r = indexedDB.open(DB_NAME, 1);
       r.onupgradeneeded = () => {
         const d = r.result;
@@ -71,7 +79,23 @@
   const errors = [];
   let flushing = false, retryTimer = null, backoff = 2000, lastOnline = navigator.onLine;
 
-  function emit(type, detail) { listeners.forEach((fn) => { try { fn(type, detail); } catch (e) { console.error(e); } }); }
+  function emit(type, detail, fromWorker) {
+    listeners.forEach((fn) => { try { fn(type, detail); } catch (e) { console.error(e); } });
+    if (!IN_PAGE && !fromWorker && G.clients) {    // im Service Worker: offene Seiten informieren
+      G.clients.matchAll({ includeUncontrolled: true }).then((cs) => cs.forEach((c) =>
+        c.postMessage({ type: 'hm-outbox', event: type, detail: strip(detail) }))).catch(() => {});
+    }
+  }
+  function strip(d) {  // keine Blobs/Riesen-JSONs über postMessage
+    if (!d || typeof d !== 'object') return d;
+    const it = d.it || d;
+    const small = { seq: it.seq, visit: it.visit, kind: it.kind, photoId: it.photoId, url: it.url, method: it.method };
+    return d.it ? { it: small, status: d.status, msg: d.msg } : small;
+  }
+  function requestSync() {
+    if (!IN_PAGE || !('serviceWorker' in navigator)) return;
+    navigator.serviceWorker.ready.then((r) => r.sync && r.sync.register(SYNC_TAG)).catch(() => {});
+  }
   function scheduleRetry() {
     clearTimeout(retryTimer);
     retryTimer = setTimeout(flush, backoff);
@@ -82,12 +106,23 @@
     item.created = Date.now();
     await put('queue', item);
     emit('queued', item);
+    requestSync();
     setTimeout(flush, 0);
   }
 
+  /* Ergebnis: 'done' (leer), 'offline', 'retry' (Server später erneut), 'busy' (anderer Kontext sendet) */
   async function flush() {
-    if (flushing) return;
+    if (flushing) return 'busy';
+    if (G.navigator && navigator.locks && navigator.locks.request) {
+      return navigator.locks.request(LOCK, { ifAvailable: true }, (lock) => (lock ? flushLocked() : 'busy'));
+    }
+    return flushLocked();
+  }
+
+  async function flushLocked() {
+    if (flushing) return 'busy';
     flushing = true;
+    let result = 'done';
     try {
       for (;;) {
         const items = await all('queue');
@@ -102,7 +137,7 @@
         try {
           res = await fetch(it.url, { method: it.method, headers: it.headers || {}, body, credentials: 'same-origin', cache: 'no-store' });
         } catch (e) {
-          lastOnline = false; emit('offline'); scheduleRetry(); break;
+          lastOnline = false; emit('offline'); scheduleRetry(); requestSync(); result = 'offline'; break;
         }
         lastOnline = true;
         if (res.ok || (res.status === 404 && it.method === 'DELETE')) {
@@ -111,10 +146,10 @@
           emit('sent', it);
           continue;
         }
-        if (res.status >= 500 || [401, 403, 408, 425, 429].includes(res.status)) { emit('retry', { it, status: res.status }); scheduleRetry(); break; }
+        if (res.status >= 500 || [401, 403, 408, 425, 429].includes(res.status)) { emit('retry', { it, status: res.status }); scheduleRetry(); result = 'retry'; break; }
         // dauerhafter Fehler (4xx): Eintrag verwerfen, aber sichtbar melden
         let msg = '';
-        try { const j = await res.json(); msg = j.detail || JSON.stringify(j); } catch (e) { msg = res.statusText; }
+        try { const j = await res.json(); msg = j.detail || (j.problems && j.problems.join('; ')) || JSON.stringify(j); } catch (e) { msg = res.statusText; }
         errors.push({ it, status: res.status, msg });
         await del('queue', it.seq);
         if (it.blobKey) await del('blobs', it.blobKey);
@@ -124,12 +159,14 @@
       flushing = false;
       emit('idle');
     }
+    return result;
   }
 
   async function pending(visitId) {
     const items = (await all('queue')).filter((q) => !visitId || q.visit === visitId);
     return { total: items.length, photos: items.filter((q) => q.kind === 'photo').length,
-             photoIds: items.filter((q) => q.kind === 'photo').map((q) => q.photoId) };
+             photoIds: items.filter((q) => q.kind === 'photo').map((q) => q.photoId),
+             kinds: items.map((q) => q.kind) };
   }
 
   async function removePendingPhoto(photoId) {
@@ -142,17 +179,36 @@
     return true;
   }
 
-  window.addEventListener('online', () => { backoff = 2000; flush(); });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) flush(); });
-  setInterval(flush, 20000);
+  if (IN_PAGE) {
+    G.addEventListener('online', () => { backoff = 2000; flush(); });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) flush(); });
+    setInterval(flush, 20000);
+    if ('serviceWorker' in navigator) {   // Meldungen der Hintergrund-Übertragung im Service Worker
+      navigator.serviceWorker.addEventListener('message', (e) => {
+        const m = e.data || {};
+        if (m.type !== 'hm-outbox') return;
+        if (m.event === 'sent' || m.event === 'error') lastOnline = true;
+        if (m.event === 'error') errors.push(m.detail);
+        emit(m.event, m.detail, true);
+      });
+    }
+  }
+
+  function uuid() {
+    if (G.crypto && crypto.randomUUID) return crypto.randomUUID();
+    const b = crypto.getRandomValues(new Uint8Array(16));
+    b[6] = (b[6] & 0x0f) | 0x40; b[8] = (b[8] & 0x3f) | 0x80;
+    const x = [...b].map((v) => v.toString(16).padStart(2, '0')).join('');
+    return `${x.slice(0, 8)}-${x.slice(8, 12)}-${x.slice(12, 16)}-${x.slice(16, 20)}-${x.slice(20)}`;
+  }
 
   async function persist() {
     try { if (navigator.storage && navigator.storage.persist) return await navigator.storage.persist(); } catch (e) { /* egal */ }
     return false;
   }
 
-  window.Outbox = {
-    enqueue, flush, pending, removePendingPhoto, persist, errors,
+  G.Outbox = {
+    enqueue, flush, pending, removePendingPhoto, persist, errors, uuid, SYNC_TAG,
     on: (fn) => listeners.add(fn),
     isOnline: () => lastOnline,
     putBlob: (key, blob) => put('blobs', blob, key),
@@ -160,5 +216,6 @@
     saveSnapshot: (visitId, state) => put('snapshots', { visit_id: visitId, saved_at: Date.now(), state }),
     loadSnapshot: (visitId) => get('snapshots', visitId),
     dropSnapshot: (visitId) => del('snapshots', visitId),
+    allSnapshots: () => all('snapshots'),
   };
 })();

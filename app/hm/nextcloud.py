@@ -99,6 +99,18 @@ def upload_stamped(path: Path, *folder: str) -> tuple[str, "timestamping.Timesta
     return where, ts
 
 
+def reachable() -> bool:
+    """Schneller Verbindungstest (ohne Ordner anzulegen) – für die automatische Wiederholung."""
+    if not config.nextcloud_enabled():
+        return False
+    try:
+        with httpx.Client(auth=(config.NEXTCLOUD_USER, config.NEXTCLOUD_APP_PASSWORD),
+                          verify=config.NEXTCLOUD_VERIFY_TLS, timeout=15) as c:
+            return c.request("PROPFIND", _url(), headers={"Depth": "0"}).status_code == 207
+    except httpx.HTTPError:
+        return False
+
+
 def check() -> str:
     """Verbindungstest für den Admin-Bereich."""
     if not config.nextcloud_enabled():

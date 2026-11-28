@@ -8,6 +8,7 @@ import base64
 import io
 import json
 import logging
+import re
 import secrets
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta
@@ -102,6 +103,8 @@ def on_startup() -> None:
             seed_demo(db)
     log.info("Ablage: %s | SMTP: %s", "Nextcloud" if config.nextcloud_enabled() else "nur lokal",
              "an" if config.smtp_enabled() else "aus (nur Log)")
+    if config.nextcloud_enabled():
+        services.start_upload_worker()
 
 
 def seed_demo(db) -> None:
@@ -232,8 +235,11 @@ def property_page(pid: int, request: Request, db=Depends(get_db)):
     due = services.compute_due(db, p)
     tasks = {t.id: t for t in p.tasks}
     preview = [(tasks[d.task_id], d) for d in due]
+    offline = services.offline_template(db, p)
+    offline["staff"] = {"id": staff.id, "name": staff.name}
     return render("property.html", request, p=p, staff=staff, open_visit=open_visit, preview=preview,
-                  free_text=util.free_text(p), kw=util.today_local().isocalendar().week)
+                  free_text=util.free_text(p), kw=util.today_local().isocalendar().week,
+                  offline_json=json.dumps(offline, ensure_ascii=False).replace("</", "<\\/"))
 
 
 @app.post("/l/{pid}/start")
@@ -246,6 +252,40 @@ def start_visit(pid: int, request: Request, db=Depends(get_db)):
                                              Visit.status == "open"))
     v = existing or services.start_visit(db, p, staff.id, staff.name)
     return _redir(f"/e/{v.id}")
+
+
+UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+
+
+@app.put("/api/l/{pid}/start/{vid}")
+async def api_start_visit(pid: int, vid: str, request: Request, db=Depends(get_db)):
+    """Offline gestarteter Einsatz (Outbox): ID, Startzeit und Aufgabenliste kommen vom Gerät."""
+    if not UUID_RE.match(vid):
+        raise HTTPException(400, "Ungültige Einsatz-ID")
+    existing = db.get(Visit, vid)
+    if existing:
+        if existing.property_id != pid:
+            raise HTTPException(400, "Einsatz-ID gehört zu einer anderen Liegenschaft")
+        return {"ok": True, "duplicate": True}
+    p = db.get(Property, pid)
+    if not p:
+        raise HTTPException(400, "Liegenschaft unbekannt")
+    b = await request.json()
+    staff = current_staff(request, db) or db.get(Staff, int(b.get("staff_id") or 0))
+    if not staff:
+        raise HTTPException(400, "MitarbeiterIn unbekannt")
+    ct = ctime(request)
+    started = services.plausible_client_time(util.parse_client_time(str(b.get("started_at") or "")) or ct)
+    services.start_visit(db, p, staff.id, staff.name, visit_id=vid, started_at=started,
+                         client_due=b.get("tasks") or [], client_time=ct)
+    return {"ok": True}
+
+
+@app.get("/offline/einsatz", response_class=HTMLResponse)
+def offline_visit_shell(request: Request):
+    """Hülle der Einsatz-Seite für offline gestartete Einsätze – der Service Worker liefert sie für
+    /e/<id> aus, solange der Server den Einsatz noch nicht kennt. Der Zustand kommt aus IndexedDB."""
+    return render("visit.html", request, v=None, p=None, state_json="null")
 
 
 def get_visit(db, vid: str) -> Visit:
@@ -288,8 +328,21 @@ async def finalize(vid: str, request: Request, db=Depends(get_db)):
     body = await request.json()
     if not body.get("truth"):
         return JSONResponse({"ok": False, "problems": ["Bitte die Wahrheitsbestätigung anhaken"]}, 400)
-    res = services.finalize(db, v)
+    res = services.finalize(db, v, ctime(request), offline=bool(body.get("offline")))
     return JSONResponse(res, 200 if res.get("ok") else 400)
+
+
+@app.post("/api/e/{vid}/end")
+def api_end_visit(vid: str, request: Request, db=Depends(get_db)):
+    """Einsatz beenden über die Outbox – die Endzeit ist die (plausible) Gerätezeit des Klicks."""
+    v = get_visit(db, vid)
+    if v.status == "done":
+        return {"ok": True, "already": True}
+    if v.status != "locked":
+        raise HTTPException(409, "Einsatz hat noch kein Protokoll und kann nicht beendet werden")
+    ct = ctime(request)
+    services.end_visit(db, v, services.plausible_client_time(ct, not_before=v.started_at), ct)
+    return {"ok": True}
 
 
 @app.get("/e/{vid}/fertig", response_class=HTMLResponse)

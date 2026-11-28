@@ -118,10 +118,21 @@ class Visit(Base):
     pdf_filename: Mapped[str] = mapped_column(String(200), default="")
     pdf_sha256: Mapped[str] = mapped_column(String(64), default="")
     upload_status: Mapped[str] = mapped_column(Text, default="")  # Ergebnis des Nextcloud-Uploads
+    # True = Nextcloud-Upload (oder Zeitstempel) fehlt noch → Hintergrund-Job versucht es erneut
+    upload_pending: Mapped[bool] = mapped_column(Boolean, default=False)
     # Snapshot der fälligen Aufgaben beim Start (JSON-Text)
     due_snapshot: Mapped[str] = mapped_column(Text, default="[]")
 
     property: Mapped[Property] = relationship()
+
+
+class PendingCsv(Base):
+    """Tages-CSV, deren Nextcloud-Upload gescheitert ist und automatisch wiederholt wird."""
+    __tablename__ = "pending_csv"
+    property_id: Mapped[int] = mapped_column(ForeignKey("property.id", ondelete="CASCADE"), primary_key=True)
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    last_error: Mapped[str] = mapped_column(Text, default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
 class TaskResult(Base):
@@ -241,3 +252,8 @@ def _migrate() -> None:
             c.execute(text("ALTER TABLE visit DROP COLUMN drive_file_id"))
         if "drive_folder_id" in prop_cols:
             c.execute(text("ALTER TABLE property DROP COLUMN drive_folder_id"))
+        if "upload_pending" not in visit_cols:
+            c.execute(text("ALTER TABLE visit ADD COLUMN upload_pending BOOLEAN NOT NULL DEFAULT false"))
+            # bisher gescheiterte Uploads einmalig für die automatische Wiederholung vormerken
+            c.execute(text("UPDATE visit SET upload_pending = true WHERE pdf_filename <> '' AND "
+                           "(upload_status LIKE '%FEHLER%' OR upload_status LIKE '%OHNE Zeitstempel%')"))

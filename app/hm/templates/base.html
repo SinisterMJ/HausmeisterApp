@@ -8,22 +8,23 @@
   <link rel="manifest" href="{{ B }}/manifest.webmanifest">
   <link rel="icon" href="{{ B }}/static/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="{{ B }}/static/icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Hausmeister">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <link rel="stylesheet" href="{{ B }}/static/app.css">
 </head>
 <body>
 <header class="top">
   <a href="{% block home %}/{% endblock %}">🏠 {{ config.COMPANY_NAME or "Hausmeister-App" }}</a>
+  <button type="button" class="btn small install" id="installBtn" hidden>📲 App installieren</button>
   <span class="who">{% block who %}{% if staff_name %}{{ staff_name }} · <a href="{{ B }}/logout">wechseln</a>{% endif %}{% endblock %}</span>
 </header>
 <main class="{% block mainclass %}{% endblock %}">
 {% block content %}{% endblock %}
 </main>
-<script>
-  window.HM_BASE = {{ B|tojson }};
-  if ('serviceWorker' in navigator && window.isSecureContext) {
-    navigator.serviceWorker.register(window.HM_BASE + '/sw.js').catch(() => {});
-  }
-</script>
+<script>window.HM_BASE = {{ B|tojson }};</script>
+<script src="{{ B }}/static/pwa.js"></script>
 {% block scripts %}{% endblock %}
 </body>
 </html>
