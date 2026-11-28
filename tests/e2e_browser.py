@@ -13,6 +13,8 @@ from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
+from hmtest import login
+
 BASE = os.getenv("BASE_URL", "http://127.0.0.1:8000")
 IMG = tempfile.mkdtemp()
 SHOTS = os.getenv("SHOTS_DIR", "shots")
@@ -52,9 +54,8 @@ with sync_playwright() as pw:
     page.on("dialog", lambda d: (print("   dialog:", d.message), d.accept()))
 
     step("Anmelden als MitarbeiterIn")
+    login(page, BASE, "Alex.Beispiel")
     page.goto(BASE + "/")
-    page.select_option("#staff_id", label="Alex Beispiel")
-    page.click("text=Weiter")
     expect(page.locator("h1")).to_contain_text("Hallo Alex Beispiel")
 
     step("QR-Einstieg Liegenschaft")
@@ -187,6 +188,8 @@ with sync_playwright() as pw:
     assert status == 409, status
 
     step("Admin-Ansicht")
+    ctx.clear_cookies()
+    login(page, BASE, "admin", admin=True)
     page.goto(BASE + f"/admin/e/{vid}")
     page.screenshot(path=f"{SHOTS}/09_admin_einsatz.png", full_page=True)
     page.goto(BASE + "/admin/mails")

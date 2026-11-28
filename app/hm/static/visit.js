@@ -421,6 +421,11 @@
     const p = await Outbox.pending(VID);
     const errs = Outbox.errors.filter((e) => e.it.visit === VID);
     el.className = 'sync' + (errs.length ? ' err' : p.total ? ' pending' : '');
+    if (authLost && p.total) {   // Sitzung abgelaufen: Daten bleiben in der Outbox, nach dem Anmelden geht es weiter
+      el.className = 'sync err';
+      el.replaceChildren(t('auth_lost') + ' ', h('a', { href: `${BASE}/login?next=${encodeURIComponent(location.pathname.slice(BASE.length))}` }, t('login_again')));
+      return;
+    }
     if (errs.length) el.textContent = t('sync_rejected', { n: errs.length, msg: errs[errs.length - 1].msg });
     else if (p.total) el.textContent = t(Outbox.isOnline() ? 'sync_pending' : 'sync_pending_offline', { changes: changesText(p) });
     else el.textContent = t('all_sent');
@@ -437,8 +442,11 @@
       const m = S.messages.find((x) => x.id === id); if (m) { m.pending = false; saveSnapshot(); if (current === 1) renderTab(1); }
     }
   }
+  let authLost = false;
   Outbox.on((type, detail) => {
     const it = (detail && (detail.it || detail)) || {};
+    if (type === 'retry') authLost = detail && detail.status === 401;
+    else if (type === 'sent') authLost = false;
     if (it.visit && it.visit !== VID) return renderSync();
     if (type === 'sent') {
       markSent(it);

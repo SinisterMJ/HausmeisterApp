@@ -4,23 +4,25 @@ Start: uvicorn hm.main:app
 """
 from __future__ import annotations
 
-import base64
+import hashlib
 import io
 import json
 import logging
 import re
-import secrets
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from pathlib import Path
+from urllib.parse import quote
 
 import qrcode
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import (FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response)
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import func, select
+from starlette.concurrency import run_in_threadpool
 
-from . import config, i18n, nextcloud, photos, services, util
+from . import auth, config, i18n, nextcloud, photos, services, util
 from .mailer import send_mail
 from .models import (AuditLog, MailLog, MaterialEntry, Message, Meter, MeterReading, Photo, Property,
                      SessionLocal, Segment, Staff, Task, TaskResult, Visit, WinterEntry, init_db, utcnow)
@@ -40,9 +42,35 @@ async def lifespan(_app):
 
 app = FastAPI(title="Hausmeister-App", docs_url=None, redoc_url=None, openapi_url=None,
               lifespan=None if config.BASE_PATH else lifespan)
-app.mount("/static", StaticFiles(directory=APP_DIR / "static"), name="static")
+STATIC_DIR = APP_DIR / "static"
+
+
+def _asset_version() -> str:
+    """Kurzer Hash über alle statischen Dateien – ändert sich bei jedem Update, das sie betrifft."""
+    h = hashlib.sha256()
+    for f in sorted(STATIC_DIR.rglob("*")):
+        if f.is_file():
+            h.update(f.relative_to(STATIC_DIR).as_posix().encode() + b"\0" + f.read_bytes())
+    return h.hexdigest()[:10]
+
+
+ASSET_V = _asset_version()
+
+
+@app.get("/static/v/{ver}/{path:path}")
+def static_versioned(ver: str, path: str):
+    """Statische Dateien unter versioniertem Pfad (/static/v/<hash>/pwa.js). Neue Version = neue Adresse,
+    damit weder Browser- noch Service-Worker-Cache nach einem Update alte Skripte unterschieben."""
+    f = (STATIC_DIR / path).resolve()
+    if not f.is_file() or not f.is_relative_to(STATIC_DIR.resolve()) or f.name == "sw.js":
+        raise HTTPException(404)
+    cache = "public, max-age=31536000, immutable" if ver == ASSET_V else "no-cache"
+    return FileResponse(f, headers={"Cache-Control": cache})
+
+
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 env = services.jinja_env()
-env.globals.update(config=config, B=config.BASE_PATH, MONTHS=MONTHS, RECURRENCE_CHOICES=RECURRENCE_CHOICES,
+env.globals.update(config=config, B=config.BASE_PATH, S=f"{config.BASE_PATH}/static/v/{ASSET_V}", MONTHS=MONTHS, RECURRENCE_CHOICES=RECURRENCE_CHOICES,
                    FREE_MODES=util.FREE_MODES)
 
 
@@ -60,7 +88,9 @@ def _redir(path: str, status_code: int = 303) -> RedirectResponse:
 
 
 def render(name: str, request: Request, status_code: int = 200, **ctx) -> HTMLResponse:
-    ctx.setdefault("staff_name", request.cookies.get("hm_staff_name", ""))
+    user = getattr(request.state, "user", None)
+    ctx.setdefault("user", user)
+    ctx.setdefault("staff_name", user.name if user and not user.is_admin else "")
     # Admin bleibt deutsch; die MitarbeiterInnen-Oberfläche folgt Cookie bzw. Browsersprache
     admin = name.startswith("admin/") or ctx.get("admin", False)
     ctx = {**i18n.context("de" if admin else i18n.request_lang(request)), "admin": admin, **ctx}
@@ -76,16 +106,34 @@ def err(request: Request, status: int, key: str) -> HTTPException:
     return HTTPException(status, i18n.text(lang_of(request), f"err.{key}"))
 
 
-# ---------------------------------------------------------------- Zugangsschutz (optional)
+# ---------------------------------------------------------------- Zugangsschutz (Anmeldung)
 
-def _basic_ok(header: str | None, user: str, pw: str) -> bool:
-    if not header or not header.startswith("Basic "):
-        return False
-    try:
-        u, _, p = base64.b64decode(header[6:]).decode().partition(":")
-    except Exception:  # noqa: BLE001
-        return False
-    return secrets.compare_digest(u, user) and secrets.compare_digest(p, pw)
+COOKIE_PATH = config.BASE_PATH or "/"
+# ohne Anmeldung erreichbar: Dateien, Login, Offline-Hülle (enthält keine Daten – die kommen vom Gerät)
+PUBLIC_PATHS = {"/sw.js", "/manifest.webmanifest", "/healthz", "/login", "/offline/einsatz"}
+MUST_CHANGE_OK = {"/passwort", "/logout"}
+WORKER_ONLY = ("/l/", "/e/", "/api/")   # Admin-Konto startet keine Einsätze
+
+
+@dataclass(frozen=True)
+class User:
+    """Angemeldetes Konto (losgelöst von der DB-Sitzung, für Middleware und Templates)."""
+    id: int
+    name: str
+    username: str
+    is_admin: bool
+    must_change_pw: bool
+    photo: str
+
+
+def _resolve_user(token: str) -> User | None:
+    with SessionLocal() as db:
+        s = auth.session_staff(db, token)
+        return User(s.id, s.name, s.username or "", s.is_admin, s.must_change_pw, s.photo) if s else None
+
+
+def _safe_next(nxt: str | None) -> str:
+    return nxt if nxt and nxt.startswith("/") and not nxt.startswith("//") and "\\" not in nxt else "/"
 
 
 @app.middleware("http")
@@ -93,15 +141,26 @@ async def auth_mw(request: Request, call_next):
     path = request.url.path
     if config.BASE_PATH and path.startswith(config.BASE_PATH):
         path = path[len(config.BASE_PATH):] or "/"
-    public = path.startswith("/static/") or path in ("/sw.js", "/manifest.webmanifest", "/healthz")
-    hdr = request.headers.get("authorization")
-    if not public and path.startswith("/admin") and config.ADMIN_PASSWORD:
-        if not _basic_ok(hdr, "admin", config.ADMIN_PASSWORD):
-            return Response("Admin-Login erforderlich", 401, {"WWW-Authenticate": 'Basic realm="Admin"'})
-    elif not public and config.APP_PASSWORD:
-        if not (_basic_ok(hdr, config.APP_USER or "team", config.APP_PASSWORD)
-                or (config.ADMIN_PASSWORD and _basic_ok(hdr, "admin", config.ADMIN_PASSWORD))):
-            return Response("Login erforderlich", 401, {"WWW-Authenticate": 'Basic realm="Hausmeister"'})
+    token = request.cookies.get(auth.COOKIE)
+    user = await run_in_threadpool(_resolve_user, token) if token else None
+    request.state.user = user
+    if path.startswith("/static/") or path in PUBLIC_PATHS:
+        return await call_next(request)
+    api = path.startswith("/api/")
+    lang = i18n.request_lang(request)
+    if not user:
+        if api:   # Outbox hält die Übertragung zurück und versucht es nach dem Anmelden erneut
+            return JSONResponse({"detail": i18n.text(lang, "err.login_required")}, 401)
+        nxt = path + (f"?{request.url.query}" if request.url.query else "")
+        return _redir("/login" + ("" if nxt == "/" else "?next=" + quote(nxt, safe="")))
+    if user.must_change_pw and path not in MUST_CHANGE_OK:
+        if api:
+            return JSONResponse({"detail": i18n.text(lang, "err.password_change_required")}, 401)
+        return _redir("/passwort")
+    if path.startswith("/admin") and not user.is_admin:
+        return _redir("/")
+    if user.is_admin and (path == "/" or path.startswith(WORKER_ONLY)):
+        return JSONResponse({"detail": "Admin-Konto"}, 403) if api else _redir("/admin")
     return await call_next(request)
 
 
@@ -113,10 +172,14 @@ def on_startup() -> None:
     with SessionLocal() as db:
         if config.SEED_DEMO and not db.scalar(select(func.count(Property.id))):
             seed_demo(db)
+        auth.ensure_accounts(db)
     log.info("Ablage: %s | SMTP: %s", "Nextcloud" if config.nextcloud_enabled() else "nur lokal",
              "an" if config.smtp_enabled() else "aus (nur Log)")
     if config.nextcloud_enabled():
         services.start_upload_worker()
+
+
+DEMO_PASSWORD = "demo1234"
 
 
 def seed_demo(db) -> None:
@@ -124,7 +187,9 @@ def seed_demo(db) -> None:
 
     today = util.today_local()
     monday, _ = week_bounds(today)
-    db.add_all([Staff(name="Alex Beispiel"), Staff(name="Kim Muster")])
+    # Demo-Konten: Alex.Beispiel / Kim.Muster, Startpasswort DEMO_PASSWORD (muss beim 1. Login geändert werden)
+    db.add_all([Staff(name=n, username=n.replace(" ", "."), password_hash=auth.hash_password(DEMO_PASSWORD))
+                for n in ("Alex Beispiel", "Kim Muster")])
     p = Property(name="Musterstraße 12", address="Musterstraße 12, 86899 Musterstadt",
                  free_mode="per_month", free_minutes=30)
     db.add(p)
@@ -180,8 +245,9 @@ def healthz():
 
 @app.get("/sw.js")
 def service_worker():
-    return FileResponse(APP_DIR / "static" / "sw.js", media_type="application/javascript",
-                        headers={"Cache-Control": "no-cache"})
+    # Version einsetzen: neuer Hash → neuer Service Worker mit eigenem Cache
+    js = (STATIC_DIR / "sw.js").read_text("utf-8").replace("__ASSET_V__", ASSET_V)
+    return Response(js, media_type="application/javascript", headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/manifest.webmanifest")
@@ -191,45 +257,148 @@ def manifest():
     return Response(json.dumps(data, ensure_ascii=False), media_type="application/manifest+json")
 
 
-# ---------------------------------------------------------------- MitarbeiterInnen-Bereich
-
-COOKIE_PATH = config.BASE_PATH or "/"
-
+# ---------------------------------------------------------------- Anmelden, Passwort, Profil
 
 def current_staff(request: Request, db) -> Staff | None:
-    sid = request.cookies.get("hm_staff")
-    return db.get(Staff, int(sid)) if sid and sid.isdigit() else None
+    user = request.state.user
+    return db.get(Staff, user.id) if user else None
 
+
+def _home(user) -> str:
+    return "/admin" if user.is_admin else "/"
+
+
+def _set_session_cookie(request: Request, resp: Response, token: str) -> None:
+    resp.set_cookie(auth.COOKIE, token, max_age=config.SESSION_DAYS * 86400, httponly=True, samesite="lax",
+                    secure=request.url.scheme == "https", path=COOKIE_PATH)
+    for old in ("hm_staff", "hm_staff_name"):   # Cookies der früheren Namensauswahl
+        resp.delete_cookie(old, path=COOKIE_PATH)
+
+
+@app.get("/login", response_class=HTMLResponse)
+def login_page(request: Request, next: str = ""):
+    if request.state.user:
+        return _redir(_safe_next(next) if next else _home(request.state.user))
+    return render("login.html", request, next_url=_safe_next(next) if next else "", error=None, username="")
+
+
+@app.post("/login", response_class=HTMLResponse)
+def login_submit(request: Request, username: str = Form(""), password: str = Form(""), next: str = Form(""),
+                 db=Depends(get_db)):
+    ip = request.headers.get("x-real-ip") or (request.client.host if request.client else "")
+    staff = None if auth.locked(username, ip) else auth.login(db, username, password, ip)
+    if not staff:
+        key = "login.locked" if auth.locked(username, ip) else "login.failed"
+        log.info("Login fehlgeschlagen: %r von %s", username[:80], ip)
+        return render("login.html", request, status_code=401, next_url=_safe_next(next) if next else "",
+                      error=key, username=username)
+    token = auth.create_session(db, staff)
+    log.info("Login: %s", staff.username)
+    nxt = _safe_next(next) if next else ""
+    target = ("/passwort" + (f"?next={quote(nxt, safe='')}" if nxt else "")) if staff.must_change_pw else (
+        _safe_next(next) if next and (staff.is_admin == _safe_next(next).startswith("/admin")) else _home(staff))
+    resp = _redir(target)
+    _set_session_cookie(request, resp, token)
+    return resp
+
+
+@app.get("/logout", response_class=HTMLResponse)
+def logout_page(request: Request):
+    """Vor dem Abmelden prüft die Seite, ob auf dem Gerät noch Daten auf die Übertragung warten."""
+    return render("logout.html", request, admin=request.state.user.is_admin)
+
+
+@app.post("/logout")
+def logout(request: Request, db=Depends(get_db)):
+    auth.end_session(db, request.cookies.get(auth.COOKIE))
+    resp = _redir("/login")
+    resp.delete_cookie(auth.COOKIE, path=COOKIE_PATH)
+    return resp
+
+
+@app.get("/passwort", response_class=HTMLResponse)
+def password_page(request: Request, next: str = ""):
+    u = request.state.user
+    return render("password.html", request, admin=u.is_admin, first=u.must_change_pw, error=None,
+                  next_url=_safe_next(next) if next else "")
+
+
+@app.post("/passwort", response_class=HTMLResponse)
+def password_submit(request: Request, current: str = Form(""), new: str = Form(""), confirm: str = Form(""),
+                    next: str = Form(""), db=Depends(get_db)):
+    u = request.state.user
+    staff = db.get(Staff, u.id)
+    error = None
+    # beim Pflichtwechsel wurde das (Start-)Passwort gerade eingegeben – keine zweite Abfrage
+    if not u.must_change_pw and not auth.verify_password(current, staff.password_hash):
+        error = "pw.wrong_current"
+    elif new != confirm:
+        error = "pw.mismatch"
+    elif auth.verify_password(new, staff.password_hash):
+        error = "pw.same_as_old"
+    else:
+        error = auth.password_problem(new)
+    if error:
+        return render("password.html", request, status_code=400, admin=u.is_admin, first=u.must_change_pw,
+                      error=error, next_url=_safe_next(next) if next else "")
+    auth.set_password(db, staff, new, must_change=False)
+    auth.end_other_sessions(db, staff.id, keep_token=request.cookies.get(auth.COOKIE))
+    log.info("Passwort geändert: %s", staff.username)
+    if u.must_change_pw:   # erster Login: dorthin, wohin es eigentlich gehen sollte (z. B. QR-Code)
+        return _redir(_safe_next(next) if next and not u.is_admin else _home(u))
+    return _redir("/admin?pw=1" if u.is_admin else "/profil?ok=pw")
+
+
+@app.get("/profil", response_class=HTMLResponse)
+def profile_page(request: Request, ok: str = ""):
+    u = request.state.user
+    return render("profile.html", request, admin=u.is_admin, ok=ok, error=None)
+
+
+@app.post("/profil/foto", response_class=HTMLResponse)
+async def profile_photo(request: Request, photo: UploadFile = File(...), db=Depends(get_db)):
+    u = request.state.user
+    data = await photo.read()
+    try:
+        if not data or len(data) > config.PHOTO_MAX_BYTES:
+            raise ValueError("Größe")
+        name = photos.store_staff(u.id, data)
+    except Exception:  # noqa: BLE001
+        return render("profile.html", request, status_code=400, admin=u.is_admin, ok="", error="err.photo_invalid")
+    staff = db.get(Staff, u.id)
+    photos.delete_staff(staff.photo)
+    staff.photo = name
+    db.commit()
+    return _redir("/profil?ok=photo")
+
+
+@app.post("/profil/foto/loeschen")
+def profile_photo_delete(request: Request, db=Depends(get_db)):
+    staff = db.get(Staff, request.state.user.id)
+    photos.delete_staff(staff.photo)
+    staff.photo = ""
+    db.commit()
+    return _redir("/profil?ok=photo_deleted")
+
+
+@app.get("/staff-photo/{sid}")
+def staff_photo(sid: int, db=Depends(get_db)):
+    s = db.get(Staff, sid)
+    path = config.STAFF_DIR / s.photo if s and s.photo else None
+    if not path or not path.is_file():
+        raise HTTPException(404)
+    return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
+
+
+# ---------------------------------------------------------------- MitarbeiterInnen-Bereich
 
 @app.get("/", response_class=HTMLResponse)
 def start(request: Request, db=Depends(get_db)):
     staff = current_staff(request, db)
     props = db.scalars(select(Property).where(Property.active).order_by(Property.name)).all()
-    staff_list = db.scalars(select(Staff).where(Staff.active).order_by(Staff.name)).all()
-    open_visits = []
-    if staff:
-        open_visits = db.scalars(select(Visit).where(Visit.staff_id == staff.id, Visit.status.in_(["open", "locked"]))
-                                 .order_by(Visit.started_at.desc())).all()
-    return render("start.html", request, staff=staff, props=props, staff_list=staff_list, open_visits=open_visits)
-
-
-@app.post("/whoami")
-def whoami(staff_id: int = Form(...), next: str = Form("/"), db=Depends(get_db)):
-    s = db.get(Staff, staff_id)
-    if not s:
-        raise HTTPException(404)
-    r = _redir(next if next.startswith("/") else "/")
-    for k, val in (("hm_staff", str(s.id)), ("hm_staff_name", s.name)):
-        r.set_cookie(k, val, max_age=3600 * 24 * 365, samesite="lax", path=COOKIE_PATH)
-    return r
-
-
-@app.get("/logout")
-def logout():
-    r = _redir("/")
-    r.delete_cookie("hm_staff", path=COOKIE_PATH)
-    r.delete_cookie("hm_staff_name", path=COOKIE_PATH)
-    return r
+    open_visits = db.scalars(select(Visit).where(Visit.staff_id == staff.id, Visit.status.in_(["open", "locked"]))
+                             .order_by(Visit.started_at.desc())).all()
+    return render("start.html", request, staff=staff, props=props, open_visits=open_visits)
 
 
 @app.get("/l/{pid}", response_class=HTMLResponse)
@@ -238,10 +407,6 @@ def property_page(pid: int, request: Request, db=Depends(get_db)):
     if not p:
         raise err(request, 404, "property_not_found")
     staff = current_staff(request, db)
-    if not staff:
-        staff_list = db.scalars(select(Staff).where(Staff.active).order_by(Staff.name)).all()
-        return render("start.html", request, staff=None, props=[], staff_list=staff_list, open_visits=[],
-                      next_url=f"/l/{pid}")
     open_visit = db.scalar(select(Visit).where(Visit.property_id == pid, Visit.staff_id == staff.id,
                                                Visit.status.in_(["open", "locked"])))
     due = services.compute_due(db, p)
@@ -283,7 +448,7 @@ async def api_start_visit(pid: int, vid: str, request: Request, db=Depends(get_d
     if not p:
         raise err(request, 400, "property_unknown")
     b = await request.json()
-    staff = current_staff(request, db) or db.get(Staff, int(b.get("staff_id") or 0))
+    staff = current_staff(request, db)   # immer das angemeldete Konto – nie eine ID vom Gerät
     if not staff:
         raise err(request, 400, "staff_unknown")
     ct = ctime(request)
@@ -301,8 +466,10 @@ def offline_visit_shell(request: Request):
 
 
 def get_visit(db, vid: str, request: Request | None = None) -> Visit:
+    """Einsatz laden. Mit request: nur eigene Einsätze (Admin: alle). Fremde → 404 wie „gibt es nicht“."""
     v = db.get(Visit, vid)
-    if not v:
+    user = request.state.user if request else None
+    if not v or (user and not user.is_admin and v.staff_id != user.id):
         raise err(request, 404, "visit_not_found") if request else HTTPException(404, "Einsatz nicht gefunden")
     return v
 
@@ -369,14 +536,15 @@ def done_page(vid: str, request: Request, db=Depends(get_db)):
 
 
 @app.post("/e/{vid}/ende")
-def end_visit(vid: str, db=Depends(get_db)):
-    v = get_visit(db, vid)
+def end_visit(vid: str, request: Request, db=Depends(get_db)):
+    v = get_visit(db, vid, request)
     services.end_visit(db, v)
     return _redir(f"/e/{vid}/fertig")
 
 
 @app.get("/photo/{vid}/{phid}")
-def get_photo(vid: str, phid: str, variant: str = ""):
+def get_photo(vid: str, phid: str, request: Request, variant: str = "", db=Depends(get_db)):
+    get_visit(db, vid, request)   # nur eigene Einsätze (Admin: alle)
     path = photos.path(vid, phid, variant)
     if not path.is_file():
         raise HTTPException(404)
@@ -575,29 +743,62 @@ def api_confirm(vid: str, tab: int, request: Request, db=Depends(get_db)):
 # ---------------------------------------------------------------- Admin
 
 @app.get("/admin", response_class=HTMLResponse)
-def admin_index(request: Request, db=Depends(get_db)):
+def admin_index(request: Request, pw: str = "", db=Depends(get_db)):
     props = db.scalars(select(Property).order_by(Property.name)).all()
-    staff = db.scalars(select(Staff).order_by(Staff.name)).all()
+    staff = db.scalars(select(Staff).where(~Staff.is_admin).order_by(Staff.name)).all()
     visits = db.scalars(select(Visit).order_by(Visit.started_at.desc()).limit(50)).all()
     return render("admin/index.html", request, props=props, staff=staff, visits=visits,
-                  smtp_on=config.smtp_enabled(),
-                  nc_on=config.nextcloud_enabled())
+                  smtp_on=config.smtp_enabled(), nc_on=config.nextcloud_enabled(),
+                  pw_suggest=auth.suggest_password, pw_changed=bool(pw))
 
 
-@app.post("/admin/staff")
-def admin_staff_add(name: str = Form(...), db=Depends(get_db)):
-    if name.strip():
-        db.add(Staff(name=name.strip()))
-        db.commit()
-    return _redir("/admin#staff")
+def _credentials_page(request: Request, title: str, s: Staff, pw: str) -> HTMLResponse:
+    return render("message.html", request, admin=True, title=title, back="/admin#staff",
+                  text=f"Name:          {s.name}\nBenutzername:  {s.username}\nStartpasswort: {pw}\n\n"
+                       f"Bitte persönlich weitergeben. Beim ersten Anmelden muss {s.name} ein eigenes Passwort festlegen.\n"
+                       f"Das Startpasswort wird hier nur jetzt angezeigt.")
+
+
+@app.post("/admin/staff", response_class=HTMLResponse)
+def admin_staff_add(request: Request, first_name: str = Form(""), last_name: str = Form(""),
+                    password: str = Form(""), db=Depends(get_db)):
+    name = " ".join(f"{first_name} {last_name}".split())
+    if not first_name.strip() or not last_name.strip():
+        return render("message.html", request, admin=True, title="Nicht angelegt", back="/admin#staff",
+                      text="Bitte Vor- und Nachname angeben.")
+    if auth.password_problem(password):
+        return render("message.html", request, admin=True, title="Nicht angelegt", back="/admin#staff",
+                      text=f"Das Startpasswort muss mindestens {auth.MIN_PASSWORD} Zeichen haben.")
+    s = Staff(name=name, username=auth.make_username(db, name), password_hash=auth.hash_password(password),
+              must_change_pw=True)
+    db.add(s)
+    db.commit()
+    log.info("Konto angelegt: %s", s.username)
+    return _credentials_page(request, "Konto angelegt", s, password)
+
+
+@app.post("/admin/staff/{sid}/password", response_class=HTMLResponse)
+def admin_staff_password(sid: int, request: Request, password: str = Form(""), db=Depends(get_db)):
+    s = db.get(Staff, sid)
+    if not s or s.is_admin:
+        raise HTTPException(404)
+    if auth.password_problem(password):
+        return render("message.html", request, admin=True, title="Nicht geändert", back="/admin#staff",
+                      text=f"Das Startpasswort muss mindestens {auth.MIN_PASSWORD} Zeichen haben.")
+    auth.set_password(db, s, password, must_change=True)
+    auth.end_other_sessions(db, s.id)   # alle Geräte abmelden
+    log.info("Startpasswort neu gesetzt: %s", s.username)
+    return _credentials_page(request, "Startpasswort gesetzt", s, password)
 
 
 @app.post("/admin/staff/{sid}/toggle")
 def admin_staff_toggle(sid: int, db=Depends(get_db)):
     s = db.get(Staff, sid)
-    if s:
+    if s and not s.is_admin:
         s.active = not s.active
         db.commit()
+        if not s.active:
+            auth.end_other_sessions(db, s.id)
     return _redir("/admin#staff")
 
 

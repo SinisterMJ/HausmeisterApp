@@ -5,25 +5,34 @@
  * BASE ergibt sich aus dem eigenen Pfad, z. B. /hausmeister/sw.js → /hausmeister */
 const BASE = self.location.pathname.replace(/\/sw\.js$/, '');
 self.HM_BASE = BASE;
-importScripts(BASE + '/static/outbox.js');
+const V = '__ASSET_V__';                    // vom Server eingesetzt: Hash über alle statischen Dateien
+const VSTATIC = BASE + '/static/v/' + V;    // versionierte Adressen → nach Updates nie alte Skripte
+importScripts(VSTATIC + '/outbox.js');
 
-const CACHE = 'hm-v4' + BASE;
-const ASSETS = ['/static/app.css', '/static/outbox.js', '/static/visit.js', '/static/pwa.js', '/static/icon.svg',
-  '/static/icon-192.png', '/static/flags/de.svg', '/static/flags/gb.svg', '/static/flags/ro.svg',
-  '/manifest.webmanifest'].map((p) => BASE + p);
+const CACHE = 'hm-' + V + BASE;
+const ASSETS = [...['/app.css', '/outbox.js', '/visit.js', '/pwa.js', '/icon.svg', '/icon-192.png',
+  '/flags/de.svg', '/flags/gb.svg', '/flags/ro.svg'].map((p) => VSTATIC + p), BASE + '/manifest.webmanifest'];
+const VERSIONED_RE = /^\/static\/v\/[^/]+\//;
 // Seiten: Fehler hier dürfen die Installation nicht verhindern (z. B. Login nötig)
 const PAGES = ['/', '/offline/einsatz'].map((p) => BASE + p);
 const SHELL = BASE + '/offline/einsatz';
 const VISIT_RE = /^\/e\/[0-9a-f-]{36}\/?$/;
 
 self.addEventListener('install', (e) => {
+  // cache: 'reload' → am Browser-Cache vorbei direkt vom Server
   e.waitUntil(caches.open(CACHE)
-    .then((c) => c.addAll(ASSETS).then(() => Promise.allSettled(PAGES.map((u) => c.add(u)))))
+    .then((c) => c.addAll(ASSETS.map((u) => new Request(u, { cache: 'reload' })))
+      .then(() => Promise.allSettled(PAGES.map(async (u) => {
+        // nicht angemeldet → Server leitet zum Login um; das darf nicht als „/“ gespeichert werden
+        const r = await fetch(u, { cache: 'reload', credentials: 'same-origin' });
+        if (r.ok && !r.redirected) await c.put(u, r);
+      }))))
     .then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k.startsWith('hm-') && k !== CACHE).map((k) => caches.delete(k))))
-    .then(() => self.clients.claim()));
+    .then(() => self.clients.claim())
+    .then(() => { refreshPages().catch(() => {}); }));   // gespeicherte Seiten auf die neue Version heben (im Hintergrund)
 });
 
 // Background Sync: Outbox übertragen. Wirft bei fehlendem Netz → der Browser versucht es später erneut.
@@ -44,6 +53,10 @@ self.addEventListener('message', (e) => {
     // Nur wenn der Server erreichbar ist – sonst bleibt alles, wie es ist (Antwort ok:false).
     const reply = (ok) => { if (e.ports && e.ports[0]) e.ports[0].postMessage({ ok }); };
     e.waitUntil(relang().then(reply, () => reply(false)));
+  } else if (m.type === 'logout') {
+    // Abmelden: gespeicherte Seiten (mit Namen, Aufgaben …) vom Gerät löschen, Dateien behalten
+    const reply = () => { if (e.ports && e.ports[0]) e.ports[0].postMessage({ ok: true }); };
+    e.waitUntil(dropPages().then(reply, reply));
   } else if (m.type === 'flush') {
     e.waitUntil(Outbox.flush());
   }
@@ -52,18 +65,32 @@ self.addEventListener('message', (e) => {
 async function relang() {
   const probe = await fetch(BASE + '/healthz', { cache: 'no-store' }).catch(() => null);
   if (!probe || !probe.ok) return false;
+  await refreshPages();
+  return true;
+}
+
+function isPage(u) {
+  const p = u.pathname.slice(BASE.length);
+  return u.pathname.startsWith(BASE + '/') && !p.startsWith('/static/') && !p.startsWith('/title/')
+    && !p.startsWith('/staff-photo/') && p !== '/manifest.webmanifest';
+}
+
+async function dropPages() {
   const c = await caches.open(CACHE);
-  const pages = (await c.keys()).map((r) => new URL(r.url)).filter((u) => {
-    const p = u.pathname.slice(BASE.length);
-    return u.pathname.startsWith(BASE + '/') && !p.startsWith('/static/') && !p.startsWith('/title/') && p !== '/manifest.webmanifest';
-  }).map((u) => u.origin + u.pathname);
+  await Promise.all((await c.keys()).filter((r) => isPage(new URL(r.url)) || new URL(r.url).pathname.startsWith(BASE + '/staff-photo/'))
+    .map((r) => c.delete(r)));
+}
+
+// Alle offline gespeicherten Seiten neu vom Server holen (neue Sprache bzw. neue App-Version)
+async function refreshPages() {
+  const c = await caches.open(CACHE);
+  const pages = (await c.keys()).map((r) => new URL(r.url)).filter(isPage).map((u) => u.origin + u.pathname);
   for (const p of PAGES) if (!pages.includes(location.origin + p)) pages.push(location.origin + p);
   await Promise.allSettled(pages.map(async (u) => {
     const r = await fetch(u, { credentials: 'same-origin', cache: 'no-store' });
     if (r.ok && !r.redirected) await c.put(u, r);
     else if (r.status === 404 || r.redirected) await c.delete(u);   // z. B. Einsatz inzwischen abgeschlossen
   }));
-  return true;
 }
 
 function offlinePage() {
@@ -82,7 +109,25 @@ self.addEventListener('fetch', (e) => {
   const path = url.pathname.slice(BASE.length);  // Pfad relativ zur App
   if (path.startsWith('/api/') || path.startsWith('/admin')) return;
 
-  if (path.startsWith('/static/') || path.startsWith('/title/') || path === '/manifest.webmanifest') {
+  if (VERSIONED_RE.test(path)) {
+    // versionierte Datei: ändert sich nie → Cache zuerst. Offline und unbekannte (ältere) Version:
+    // dieselbe Datei der aktuellen Version nehmen (z. B. aus einer noch nicht aufgefrischten Seite).
+    e.respondWith(caches.open(CACHE).then(async (c) => {
+      const hit = await c.match(req, { ignoreSearch: true });
+      if (hit) return hit;
+      try {
+        const r = await fetch(req);
+        if (r.ok) c.put(req, r.clone());
+        return r;
+      } catch (err) {
+        const cur = await c.match(VSTATIC + '/' + path.replace(VERSIONED_RE, ''), { ignoreSearch: true });
+        if (cur) return cur;
+        throw err;
+      }
+    }));
+    return;
+  }
+  if (path.startsWith('/static/') || path.startsWith('/title/') || path.startsWith('/staff-photo/') || path === '/manifest.webmanifest') {
     // stale-while-revalidate
     e.respondWith(caches.open(CACHE).then(async (c) => {
       const hit = await c.match(req, { ignoreSearch: true });

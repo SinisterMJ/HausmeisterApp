@@ -4,17 +4,50 @@
 
   <t key="common.language">Language</t>
   <t key="common.install">📲 Install app</t>
-  <t key="common.switch">switch</t>
-  <t key="common.next">Continue</t>
   <t key="common.back">Back</t>
-  <t key="common.admin">Admin area</t>
   <t key="common.carry">Carried over</t>
   <t key="common.min">{n} min</t>
 
-  <t key="start.login_title">Sign in</t>
-  <t key="start.login_hint">Who are you? (Prototype: selection instead of login – every entry is attributed to you in the audit log.)</t>
-  <t key="start.staff_label">Staff member</t>
-  <t key="start.no_staff">No staff members yet – please add them in the <a href="{href}">admin area</a>.</t>
+  <t key="common.profile">My profile</t>
+  <t key="common.logout">Sign out</t>
+  <t key="login.title">Sign in</t>
+  <t key="login.username">Username</t>
+  <t key="login.username_hint">Firstname.Lastname</t>
+  <t key="login.password">Password</t>
+  <t key="login.submit">Sign in</t>
+  <t key="login.failed">Wrong username or password.</t>
+  <t key="login.locked">Too many failed attempts. Please try again in a few minutes.</t>
+  <t key="login.forgot">Forgot your password? Please contact the admin – they will set a new start password.</t>
+  <t key="pw.title">Change password</t>
+  <t key="pw.first_title">Set your own password</t>
+  <t key="pw.first_hint">You signed in with a start password. Please set your own password now.</t>
+  <t key="pw.current">Current password</t>
+  <t key="pw.new">New password</t>
+  <t key="pw.new_hint">at least {n} characters</t>
+  <t key="pw.confirm">Repeat new password</t>
+  <t key="pw.submit">Save password</t>
+  <t key="pw.too_short">The password must be at least {n} characters long.</t>
+  <t key="pw.same_as_old">The new password must be different from the previous one.</t>
+  <t key="pw.mismatch">The two new passwords do not match.</t>
+  <t key="pw.wrong_current">The current password is wrong.</t>
+  <t key="pw.changed">Password changed. Other devices have been signed out.</t>
+  <t key="profile.title">My profile</t>
+  <t key="profile.username">Username</t>
+  <t key="profile.photo">Profile photo</t>
+  <t key="profile.photo_save">Save photo</t>
+  <t key="profile.photo_delete">Remove photo</t>
+  <t key="profile.photo_saved">Photo saved.</t>
+  <t key="profile.photo_deleted">Photo removed.</t>
+  <t key="profile.password">Password</t>
+  <t key="err.login_required">Not signed in – please sign in again</t>
+  <t key="err.password_change_required">Please change your password first</t>
+  <t key="js.logout_checking">Checking whether data is still waiting to be sent …</t>
+  <t key="js.logout_ready">Nothing on this device is waiting to be sent.</t>
+  <t key="js.logout_pending">⏳ {n} change(s) on this device are still waiting to be sent. Please stay online until everything is sent – only then can you sign out.</t>
+  <t key="js.logout_offline">You can only sign out while online.</t>
+  <t key="js.auth_lost">⚠ Session expired – the data stays saved on the device.</t>
+  <t key="js.login_again">Sign in again</t>
+
   <t key="start.hello">Hello {name}</t>
   <t key="start.ios_hint">📲 Install as app: tap <strong>Share</strong> at the bottom →
     <strong>“Add to Home Screen”</strong>. From then on, only open the app via its icon – that way working offline works too.</t>

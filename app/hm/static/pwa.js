@@ -30,7 +30,7 @@
     if (sw) {
       const ok = await new Promise((resolve) => {
         const ch = new MessageChannel();
-        const timer = setTimeout(() => resolve(true), 15000);   // dauert zu lange → trotzdem umschalten
+        const timer = setTimeout(() => resolve(true), 8000);   // alter Service Worker antwortet nicht → trotzdem umschalten
         ch.port1.onmessage = (e) => { clearTimeout(timer); resolve(!!(e.data && e.data.ok)); };
         sw.postMessage({ type: 'relang' }, [ch.port2]);
       });
@@ -44,6 +44,9 @@
     location.reload();
   }
   document.addEventListener('click', (e) => {
+    // Abmelden braucht Netz (Sitzung beenden, wartende Daten prüfen) → ohne Netz gleich Bescheid geben
+    const out = e.target.closest && e.target.closest('a[href$="/logout"]');
+    if (out && !navigator.onLine) { e.preventDefault(); alert(window.t ? window.t('logout_offline') : 'offline'); return; }
     const b = e.target.closest && e.target.closest('[data-lang]');
     if (b) { e.preventDefault(); const m = document.getElementById('langMenu'); if (m) m.open = false; setLang(b.dataset.lang); return; }
     const m = document.getElementById('langMenu');   // Klick daneben schließt das Menü

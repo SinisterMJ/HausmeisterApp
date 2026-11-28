@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}{{ t('login.title') }}{% endblock %}
+{% block content %}
+<h1>{{ t('login.title') }}</h1>
+<div class="card">
+  {% if error %}<p class="notice warn" role="alert">{{ t(error) }}</p>{% endif %}
+  <form method="post" action="{{ B }}/login" autocomplete="on">
+    <input type="hidden" name="next" value="{{ next_url }}">
+    <label for="username">{{ t('login.username') }}</label>
+    <input type="text" name="username" id="username" value="{{ username }}" placeholder="{{ t('login.username_hint') }}"
+           autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required {% if not username %}autofocus{% endif %}>
+    <label for="password">{{ t('login.password') }}</label>
+    <input type="password" name="password" id="password" autocomplete="current-password" required {% if username %}autofocus{% endif %}>
+    <p><button class="btn primary block" type="submit">{{ t('login.submit') }}</button></p>
+  </form>
+  <p class="small muted">{{ t('login.forgot') }}</p>
+</div>
+{% endblock %}

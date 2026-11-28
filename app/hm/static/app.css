@@ -121,3 +121,17 @@ header.top .hdr-r { display: flex; align-items: center; gap: 10px; margin-left: 
   border: 0; background: none; color: inherit; font: inherit; text-align: left; border-radius: 8px; cursor: pointer; }
 .lang .menu button:hover { background: var(--brand-soft); }
 .lang .menu button.on { font-weight: 700; background: var(--brand-soft); }
+/* Konto: Name/Foto in der Kopfzeile, Profilseite */
+header.top .me { display: inline-flex; align-items: center; gap: 6px; vertical-align: middle; font-weight: 600; }
+header.top .me-name { max-width: 34vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.avatar { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; flex: none; box-shadow: 0 0 0 2px rgba(255,255,255,.6); }
+.avatar.big { width: 96px; height: 96px; box-shadow: 0 0 0 1px var(--line); }
+.avatar.none { display: inline-flex; align-items: center; justify-content: center; background: var(--brand-soft);
+  color: var(--brand); font-weight: 700; font-size: 12px; }
+.avatar.big.none { font-size: 32px; }
+.profile-head { display: flex; align-items: center; gap: 16px; }
+@media (max-width: 420px) { header.top .me-name { display: none; } }
+details.pwreset { display: inline-block; vertical-align: middle; }
+details.pwreset > summary { list-style: none; }
+details.pwreset > summary::-webkit-details-marker { display: none; }
+details.pwreset[open] { display: block; margin: 6px 0; }

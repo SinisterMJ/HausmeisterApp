@@ -6,25 +6,25 @@
   <meta name="theme-color" content="#1f6f5c">
   <title>{% block title %}Hausmeister-App{% endblock %}{% if config.COMPANY_NAME %} · {{ config.COMPANY_NAME }}{% endif %}</title>
   <link rel="manifest" href="{{ B }}/manifest.webmanifest">
-  <link rel="icon" href="{{ B }}/static/icon.svg" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="{{ B }}/static/icon-192.png">
+  <link rel="icon" href="{{ S }}/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="{{ S }}/icon-192.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Hausmeister">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <link rel="stylesheet" href="{{ B }}/static/app.css">
+  <link rel="stylesheet" href="{{ S }}/app.css">
 </head>
 <body>
 <header class="top">
   <a href="{% block home %}/{% endblock %}">🏠 {{ config.COMPANY_NAME or "Hausmeister-App" }}</a>
   <button type="button" class="btn small install" id="installBtn" hidden>{{ t('common.install') }}</button>
   <span class="hdr-r">
-    <span class="who">{% block who %}{% if staff_name %}{{ staff_name }} · <a href="{{ B }}/logout">{{ t('common.switch') }}</a>{% endif %}{% endblock %}</span>
+    <span class="who">{% block who %}{% if user and not user.is_admin %}<a class="me" href="{{ B }}/profil" title="{{ t('common.profile') }}">{% if user.photo %}<img class="avatar" src="{{ B }}/staff-photo/{{ user.id }}?v={{ user.photo }}" alt="" width="28" height="28">{% else %}<span class="avatar none" aria-hidden="true">{{ user.name.split()|map('first')|join|upper|truncate(2, True, '') }}</span>{% endif %}<span class="me-name">{{ user.name }}</span></a> · <a href="{{ B }}/logout">{{ t('common.logout') }}</a>{% endif %}{% endblock %}</span>
     {% if not admin %}
     <details class="lang" id="langMenu">
-      <summary title="{{ t('common.language') }}" aria-label="{{ t('common.language') }}: {{ L.name }}"><img src="{{ B }}/static/flags/{{ L.flag }}.svg" alt="{{ L.name }}" width="28" height="20"></summary>
+      <summary title="{{ t('common.language') }}" aria-label="{{ t('common.language') }}: {{ L.name }}"><img src="{{ S }}/flags/{{ L.flag }}.svg" alt="{{ L.name }}" width="28" height="20"></summary>
       <div class="menu" role="menu">
-        {% for l in LANGS %}<button type="button" role="menuitemradio" aria-checked="{{ 'true' if l.code == lang else 'false' }}" data-lang="{{ l.code }}"{% if l.code == lang %} class="on"{% endif %}><img src="{{ B }}/static/flags/{{ l.flag }}.svg" alt="" width="24" height="16"> {{ l.name }}</button>{% endfor %}
+        {% for l in LANGS %}<button type="button" role="menuitemradio" aria-checked="{{ 'true' if l.code == lang else 'false' }}" data-lang="{{ l.code }}"{% if l.code == lang %} class="on"{% endif %}><img src="{{ S }}/flags/{{ l.flag }}.svg" alt="" width="24" height="16"> {{ l.name }}</button>{% endfor %}
       </div>
     </details>
     {% endif %}
@@ -51,7 +51,7 @@ window.tv = function (value) {
   return value;
 };
 </script>
-<script src="{{ B }}/static/pwa.js"></script>
+<script src="{{ S }}/pwa.js"></script>
 {% block scripts %}{% endblock %}
 </body>
 </html>

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block home %}/admin{% endblock %}
 {% block mainclass %}wide{% endblock %}
-{% block who %}Admin · <a href="{{ B }}/">MitarbeiterInnen-Ansicht</a>{% endblock %}
+{% block who %}Admin · <a href="{{ B }}/passwort">Passwort ändern</a> · <a href="{{ B }}/logout">Abmelden</a>{% endblock %}
 {% block content %}
 <nav class="small" style="margin-bottom:10px">
   <a href="{{ B }}/admin">Übersicht</a> · <a href="{{ B }}/admin/l/new">+ Liegenschaft</a> · <a href="{{ B }}/admin/mails">Mail-Log</a> · <a href="{{ B }}/admin/csv">CSV-Auswertungen</a>

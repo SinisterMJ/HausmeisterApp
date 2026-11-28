@@ -20,7 +20,7 @@
 </div>
 {% endblock %}
 {% block scripts %}
-<script src="{{ B }}/static/outbox.js"></script>
+<script src="{{ S }}/outbox.js"></script>
 <script>
 (async () => {
   const B = window.HM_BASE || '', VID = {{ v.id|tojson }};

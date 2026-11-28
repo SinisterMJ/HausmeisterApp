@@ -12,13 +12,36 @@
   </div>
   <div class="card" id="staff">
     <h2>MitarbeiterInnen</h2>
-    <table>{% for s in staff %}<tr><td>{{ s.name }}</td><td>{% if s.active %}aktiv{% else %}<span class="muted">inaktiv</span>{% endif %}</td>
-      <td><form method="post" action="{{ B }}/admin/staff/{{ s.id }}/toggle"><button class="btn small">{% if s.active %}deaktivieren{% else %}aktivieren{% endif %}</button></form></td></tr>{% endfor %}</table>
-    <form method="post" action="{{ B }}/admin/staff" class="inline-form" style="margin-top:8px">
-      <input type="text" name="name" placeholder="Name" required><button class="btn small" type="submit">+ anlegen</button>
+    {% if pw_changed %}<p class="notice small">Admin-Passwort geändert.</p>{% endif %}
+    <table>
+    <tr><th>Name</th><th>Benutzername</th><th>Status</th><th></th></tr>
+    {% for s in staff %}<tr>
+      <td>{{ s.name }}</td><td><code>{{ s.username }}</code></td>
+      <td class="small">{% if not s.active %}<span class="muted">inaktiv</span>
+        {% elif not s.password_hash %}<span class="badge warn">kein Passwort</span>
+        {% elif s.must_change_pw %}<span class="badge warn">Startpasswort</span>
+        {% else %}aktiv{% endif %}</td>
+      <td>
+        <details class="pwreset"><summary class="btn small">Startpasswort …</summary>
+          <form method="post" action="{{ B }}/admin/staff/{{ s.id }}/password" class="inline-form">
+            <input type="text" name="password" value="{{ pw_suggest() }}" minlength="8" required autocomplete="off">
+            <button class="btn small" type="submit">setzen</button>
+          </form>
+          <p class="small muted">Meldet {{ s.name }} auf allen Geräten ab.</p>
+        </details>
+        <form method="post" action="{{ B }}/admin/staff/{{ s.id }}/toggle" style="display:inline"><button class="btn small">{% if s.active %}deaktivieren{% else %}aktivieren{% endif %}</button></form>
+      </td></tr>
+    {% else %}<tr><td colspan="4" class="muted">Noch keine Konten.</td></tr>{% endfor %}
+    </table>
+    <h3>Konto anlegen</h3>
+    <form method="post" action="{{ B }}/admin/staff" class="inline-form" style="flex-wrap:wrap">
+      <input type="text" name="first_name" placeholder="Vorname" required>
+      <input type="text" name="last_name" placeholder="Nachname" required>
+      <input type="text" name="password" value="{{ pw_suggest() }}" minlength="8" required autocomplete="off" title="Startpasswort">
+      <button class="btn small" type="submit">+ anlegen</button>
     </form>
+    <p class="small muted">Benutzername wird „Vorname.Nachname“. Das Startpasswort (Vorschlag oben, änderbar) muss beim ersten Anmelden geändert werden.</p>
   </div>
-</div>
 
 <div class="card">
   <h2>Liegenschaften</h2>

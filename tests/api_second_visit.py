@@ -9,9 +9,11 @@ import uuid
 import httpx
 from PIL import Image
 
+from hmtest import admin_client, login_http
+
 B = os.getenv("BASE_URL", "http://127.0.0.1:8000")
 c = httpx.Client(base_url=B, follow_redirects=True, timeout=60)
-c.post("/whoami", data={"staff_id": 2})
+login_http(c, "Kim.Muster")
 r = c.post("/l/1/start")
 vid = re.search(r"/e/([0-9a-f-]{36})", str(r.url)).group(1)
 state = c.get(f"/api/e/{vid}/state").json()
@@ -42,6 +44,6 @@ for t in range(1, 5):
 fin = c.post(f"/api/e/{vid}/finalize", json={"truth": True})
 print("Abschluss →", fin.json())
 c.post(f"/e/{vid}/ende")
-mail = c.get("/admin/mails").text
+mail = admin_client(B).get("/admin/mails").text
 m = re.search(r"Vertragsrahmen:.*?WEITERBERECHENBAR AN KUNDiNNEN: (\d+) Min\.", mail, re.S)
 print("Mail-Auszug:", re.sub(r"\s+", " ", m.group(0)) if m else "nicht gefunden")

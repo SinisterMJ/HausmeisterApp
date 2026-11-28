@@ -4,11 +4,14 @@ Voraussetzung: frische Datenbank mit SEED_DEMO=true, App läuft unter BASE_URL.
     BASE_URL=http://127.0.0.1:8000 python tests/e2e_language.py
 """
 import os
+import re
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
+
+from hmtest import login
 
 BASE = os.getenv("BASE_URL", "http://127.0.0.1:8000")
 I18N = Path(__file__).resolve().parent.parent / "app" / "hm" / "i18n"
@@ -42,8 +45,8 @@ with sync_playwright() as pw:
     page.goto(BASE + "/")
     expect(page.locator("h1")).to_have_text("Autentificare")
     assert page.get_attribute("html", "lang") == "ro"
-    page.select_option("#staff_id", label="Alex Beispiel")
-    page.click("button[type=submit]")
+    login(page, BASE, "Alex.Beispiel")
+    page.goto(BASE + "/")
     expect(page.locator("h1")).to_contain_text("Bună, Alex Beispiel")
     page.evaluate("navigator.serviceWorker.ready")
     page.goto(BASE + "/")   # Seite jetzt vom Service Worker kontrolliert
@@ -56,7 +59,7 @@ with sync_playwright() as pw:
         page.click("#langMenu [data-lang=en]")
     expect(page.locator("h1")).to_contain_text("Hello Alex Beispiel")
     assert page.get_attribute("html", "lang") == "en"
-    expect(page.locator("#langMenu summary img")).to_have_attribute("src", "/static/flags/gb.svg")
+    expect(page.locator("#langMenu summary img")).to_have_attribute("src", re.compile(r"/static/v/[0-9a-f]+/flags/gb\.svg$"))
 
     step("OFFLINE: vorher (rumänisch) gespeicherte Liegenschafts-Seite kommt jetzt englisch aus dem Cache")
     ctx.set_offline(True)
@@ -113,12 +116,15 @@ with sync_playwright() as pw:
     expect(page.locator("h1")).to_contain_text("Hallo Alex Beispiel")
 
     step("Admin bleibt deutsch und ohne Flagge, auch mit englischem Cookie")
+    ctx.clear_cookies()
+    login(page, BASE, "admin", admin=True)
     ctx.add_cookies([{"name": "hm_lang", "value": "en", "url": BASE}])
     page.goto(BASE + "/admin")
     assert page.get_attribute("html", "lang") == "de"
     expect(page.locator("#langMenu")).to_have_count(0)
 
-    errors = [e for e in errors if "ERR_INTERNET_DISCONNECTED" not in e and "404" not in e and "400" not in e]
+    # 400/404: absichtliche Fehlversuche; 401: Login-Hilfe probiert erst das Startpasswort
+    errors = [e for e in errors if "ERR_INTERNET_DISCONNECTED" not in e and not re.search(r"status of 40[014]", e)]
     print("\nJS-Fehler (unerwartet):", errors or "keine")
     browser.close()
     sys.exit(1 if errors else 0)

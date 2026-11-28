@@ -21,9 +21,10 @@ docker compose up -d --build
 
 Danach erreichbar unter:
 - `http://<server>:8000/` – Ansicht für MitarbeiterInnen
-- `http://<server>:8000/admin` – Stammdaten, Einsätze, Mail-Log, CSV
+- `http://<server>:8000/admin` – Stammdaten, Einsätze, Mail-Log, CSV, Konten (Anmeldung als `admin`)
 
-Beim ersten Start legt `SEED_DEMO=true` die „Musterstraße 12“ an. Sie enthält 2 MitarbeiterInnen,
+Beim ersten Start legt `SEED_DEMO=true` die „Musterstraße 12“ an. Sie enthält 2 MitarbeiterInnen
+(`Alex.Beispiel` und `Kim.Muster`, Startpasswort `demo1234`),
 7 Aufgaben (davon eine mit Übertrag, eine einmalige überfällige und eine saisonal pausierte),
 2 Zähler und 30 Min./Monat Freikontingent.
 
@@ -31,9 +32,28 @@ Ohne SMTP- und Nextcloud-Daten läuft alles lokal:
 - Mails landen im **Admin → Mail-Log**.
 - PDFs und CSVs liegen im Volume `appdata` unter `/data/exports` und sind im Admin-Bereich herunterladbar.
 
+## Anmeldung und Konten
+
+- **Admin:** Benutzername `admin`. Das Passwort ist beim ersten Start `ADMIN_PASSWORD` (leer: Zufallspasswort
+  im Container-Log). Ändern unter Admin → **Passwort ändern**.
+- **MitarbeiterInnen:** Der Admin legt Konten an (Admin → MitarbeiterInnen → Vor- und Nachname, Startpasswort).
+  Der Benutzername wird `Vorname.Nachname` (Umlaute als ae/oe/ue, bei Doppelungen mit Ziffer). Beim Anmelden ist
+  Groß-/Kleinschreibung egal.
+- **Startpasswort:** wird beim Anlegen einmal angezeigt und muss beim ersten Anmelden durch ein eigenes ersetzt werden
+  (mindestens 8 Zeichen). Passwort vergessen → Admin setzt ein neues Startpasswort. Das meldet das Konto überall ab.
+- **Mein Profil** (Name oben rechts): Profilfoto hochladen oder entfernen, Passwort ändern.
+- Jede/r sieht nur die **eigenen** Einsätze. Der Admin sieht alle, startet aber selbst keine.
+- Ein Gerät bleibt `SESSION_DAYS` (Standard 180) Tage angemeldet. Läuft die Anmeldung ab, während Daten auf die
+  Übertragung warten, bleiben sie auf dem Gerät. Nach dem erneuten Anmelden werden sie nachgeliefert.
+- **Abmelden** geht nur, wenn auf dem Gerät nichts mehr auf die Übertragung wartet. Sonst würden die Daten
+  später mit dem Konto der nächsten Person geschickt. Beim Abmelden werden die offline gespeicherten Seiten gelöscht.
+- Nach 5 falschen Passwörtern ist das Konto von diesem Gerät für 5 Minuten gesperrt.
+- **Admin-Passwort vergessen:** `docker exec -it hausmeister-app python -m hm.auth reset-admin` setzt ein neues
+  Startpasswort und zeigt es an.
+
 ## Ablauf (MitarbeiterIn)
 
-1. Name wählen, Liegenschaft öffnen (Liste oder QR-Code) und **Einsatz starten**. Damit beginnt die Zeitmessung.
+1. Anmelden, Liegenschaft öffnen (Liste oder QR-Code) und **Einsatz starten**. Damit beginnt die Zeitmessung.
 2. Die 4 Reiter abarbeiten. Ist nichts angefallen, genügt ein Klick auf **Bestätigen & Weiter**.
    In Reiter 1 braucht jede Aufgabe einen Status. Nicht abgehakte Aufgaben werden per Dialog
    mit Begründung als „nicht erledigt“ markiert und rutschen in die nächste KW.
@@ -114,8 +134,7 @@ In `.env`:
 BASE_PATH=/hausmeister
 BASE_URL=https://mydomain.example/hausmeister
 APP_BIND=127.0.0.1          # nur wenn nginx auf demselben Rechner läuft
-APP_PASSWORD=...            # Pflicht, sobald die App aus dem Internet erreichbar ist
-ADMIN_PASSWORD=...
+ADMIN_PASSWORD=...          # Startpasswort des Kontos „admin“ (nur beim ersten Start)
 ```
 
 In der nginx-Konfiguration (`upstream` im `http`-Block, `location` im `server`-Block mit TLS):
@@ -271,6 +290,14 @@ BASE_URL=http://127.0.0.1:8000 python tests/e2e_browser.py      # kompletter Dur
 BASE_URL=http://127.0.0.1:8000 python tests/api_second_visit.py # 2. Einsatz: Monatskontingent, _2.pdf, CSV
 BASE_URL=http://127.0.0.1:8000 python tests/e2e_offline_pwa.py  # Start, Abschluss und Ende komplett offline
 BASE_URL=http://127.0.0.1:8000 python tests/e2e_language.py     # Sprachen: Browsersprache, Flaggen-Umschaltung, offline
+BASE_URL=http://127.0.0.1:8000 python tests/e2e_login.py        # Anmeldung, Profil, Abmelden mit wartenden Daten
+```
+
+Die Tests melden sich mit den Demo-Konten an (siehe `tests/hmtest.py`). Der Testserver braucht
+`ADMIN_PASSWORD=admin-test-1` (oder dasselbe `ADMIN_PASSWORD` beim Testlauf setzen). `e2e_language.py` und
+`e2e_login.py` brauchen jeweils eine frische Datenbank.
+
+```bash
 python tests/timestamping_local_tsa.py   # Zeitstempel offline gegen lokale Test-TSA (braucht openssl, asn1crypto, httpx)
 ```
 
@@ -292,6 +319,7 @@ app/hm/nextcloud.py   Nextcloud-Upload (WebDAV) inkl. .tsr
 app/hm/timestamping.py RFC-3161-Zeitstempel (DigiCert), Prüfung per openssl
 app/hm/mailer.py      SMTP bzw. Mail-Log
 app/hm/i18n.py        Mehrsprachigkeit (lädt app/hm/i18n/*.xml)
+app/hm/auth.py        Anmeldung: Konten, Passwörter (scrypt), Sitzungen, Notfall-Reset
 app/hm/static/        outbox.js (Offline-Puffer, auch im SW), visit.js (4 Reiter), sw.js, pwa.js, CSS, flags/
 app/hm/templates/     Jinja-Templates inkl. pdf.html (WeasyPrint)
 ```

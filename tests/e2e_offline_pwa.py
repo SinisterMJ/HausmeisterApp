@@ -8,12 +8,14 @@ import os
 import re
 import tempfile
 import time
+from urllib.parse import urljoin
 
 import httpx
 from playwright.sync_api import expect, sync_playwright
 
+from hmtest import admin_client, login
+
 BASE = os.getenv("BASE_URL", "http://127.0.0.1:8000")
-AUTH = (os.getenv("ADMIN_USER", "admin"), os.getenv("ADMIN_PASSWORD", "")) if os.getenv("ADMIN_PASSWORD") else None
 
 
 def step(msg):
@@ -39,10 +41,8 @@ with sync_playwright() as pw:
     page.on("dialog", lambda d: (print("   dialog:", d.message), d.accept()))
 
     step("Online anmelden, Startseite öffnen → Service Worker + Liegenschafts-Seiten vorab speichern")
+    login(page, BASE, "Kim.Muster")
     page.goto(BASE + "/")
-    if page.locator("#staff_id").count():
-        page.select_option("#staff_id", label="Kim Muster")
-        page.click("text=Weiter")
     expect(page.locator("h1")).to_contain_text("Hallo")
     page.evaluate("navigator.serviceWorker.ready")
     page.reload()   # ab jetzt kontrolliert der Service Worker die Seite (und speichert vorab)
@@ -55,7 +55,7 @@ with sync_playwright() as pw:
 
     step("OFFLINE gehen und Liegenschaft aus dem Cache öffnen")
     ctx.set_offline(True)
-    page.goto(BASE + href)
+    page.goto(urljoin(page.url, href))   # href enthält ggf. schon den Unterpfad
     expect(page.locator("#startForm button")).to_be_visible()
 
     step("Einsatz offline starten")
@@ -78,6 +78,10 @@ with sync_playwright() as pw:
     expect(page.locator("#finishBtn")).to_be_visible()
 
     step("Offline-Reload: Einsatz bleibt erhalten (Hülle + Snapshot)")
+    # erst neu laden, wenn der lokale Stand (IndexedDB) alle 4 Bestätigungen enthält – sonst testet man nur,
+    # ob ein Reload Millisekunden nach dem Klick die laufende Speicherung abbricht
+    page.wait_for_function(f"Outbox.loadSnapshot('{vid}').then(s => !!s && [1, 2, 3, 4].every(i => s.state.confirmed[i]))",
+                           timeout=10000, polling=100)
     page.reload()
     expect(page.locator("#finishBtn")).to_be_visible()
 
@@ -106,7 +110,7 @@ with sync_playwright() as pw:
     step("   " + page.locator(".card").inner_text().replace("\n", " | "))
 
     step("Server prüfen: Startzeit und Endzeit = Gerätezeit, PDF vorhanden")
-    adm = httpx.get(f"{BASE}/admin/e/{vid}", auth=AUTH).text
+    adm = admin_client(BASE).get(f"/admin/e/{vid}").text
     assert "einsatz_ende" in adm and "offline beendet" in adm, "Ende nicht als offline markiert"
     assert "offline gestartet" in adm, "Start nicht als offline markiert"
     assert ".pdf" in adm

@@ -23,10 +23,11 @@ SEED_DEMO = _bool("SEED_DEMO", True)
 COMPANY_NAME = os.getenv("COMPANY_NAME", "").strip()
 APP_TITLE = f"{COMPANY_NAME} – Hausmeister-App" if COMPANY_NAME else "Hausmeister-App"
 
-# Optionaler Zugangsschutz (HTTP Basic) – leer = offen
-APP_USER = os.getenv("APP_USER", "")
-APP_PASSWORD = os.getenv("APP_PASSWORD", "")
-ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "")  # zusätzlich für /admin
+# Zugangsschutz: eigene Konten je MitarbeiterIn (siehe auth.py)
+# Anmeldung: Konto „admin“ wird beim ersten Start mit ADMIN_PASSWORD angelegt (leer → Zufallspasswort im Log).
+# Danach ändert der Admin sein Passwort in der App; ADMIN_PASSWORD wird nicht mehr gelesen.
+ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "")
+SESSION_DAYS = int(os.getenv("SESSION_DAYS", "") or "180")  # so lange bleibt ein Gerät angemeldet (gleitend)
 
 # Benachrichtigungen
 NOTIFY_EMAIL = os.getenv("NOTIFY_EMAIL", "").strip()  # Empfänger der Einsatz- und Kommentar-Mails
@@ -65,12 +66,13 @@ PHOTO_MAX_BYTES = int(os.getenv("PHOTO_MAX_BYTES", str(15 * 1024 * 1024)))
 
 PHOTO_DIR = DATA_DIR / "photos"
 TITLE_DIR = DATA_DIR / "titles"
+STAFF_DIR = DATA_DIR / "staff"
 EXPORT_PDF_DIR = DATA_DIR / "exports" / "pdf"
 EXPORT_CSV_DIR = DATA_DIR / "exports" / "csv"
 
 
 def ensure_dirs() -> None:
-    for d in (PHOTO_DIR, TITLE_DIR, EXPORT_PDF_DIR, EXPORT_CSV_DIR):
+    for d in (PHOTO_DIR, TITLE_DIR, STAFF_DIR, EXPORT_PDF_DIR, EXPORT_CSV_DIR):
         d.mkdir(parents=True, exist_ok=True)
 
 

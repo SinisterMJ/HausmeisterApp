@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}{{ t('profile.title') }}{% endblock %}
+{% block content %}
+<h1>{{ t('profile.title') }}</h1>
+{% if ok == 'pw' %}<p class="notice" role="status">{{ t('pw.changed') }}</p>
+{% elif ok == 'photo' %}<p class="notice" role="status">{{ t('profile.photo_saved') }}</p>
+{% elif ok == 'photo_deleted' %}<p class="notice" role="status">{{ t('profile.photo_deleted') }}</p>{% endif %}
+{% if error %}<p class="notice warn" role="alert">{{ t(error) }}</p>{% endif %}
+<div class="card profile">
+  <div class="profile-head">
+    {% if user.photo %}<img class="avatar big" src="{{ B }}/staff-photo/{{ user.id }}?v={{ user.photo }}" alt="{{ t('profile.photo') }}" width="96" height="96">
+    {% else %}<div class="avatar big none" aria-hidden="true">{{ user.name.split()|map('first')|join|upper|truncate(2, True, '') }}</div>{% endif %}
+    <div><strong style="font-size:18px">{{ user.name }}</strong><br>
+      <span class="small muted">{{ t('profile.username') }}: <code>{{ user.username }}</code></span></div>
+  </div>
+</div>
+<div class="card">
+  <h2>{{ t('profile.photo') }}</h2>
+  <form method="post" action="{{ B }}/profil/foto" enctype="multipart/form-data" id="photoForm">
+    <input type="file" name="photo" id="photoInput" accept="image/*" required>
+    <p><button class="btn primary" type="submit">{{ t('profile.photo_save') }}</button></p>
+  </form>
+  {% if user.photo %}
+  <form method="post" action="{{ B }}/profil/foto/loeschen"><button class="btn small danger" type="submit">{{ t('profile.photo_delete') }}</button></form>
+  {% endif %}
+</div>
+<div class="card">
+  <h2>{{ t('profile.password') }}</h2>
+  <a class="btn" href="{{ B }}/passwort">{{ t('pw.title') }}</a>
+</div>
+{% endblock %}

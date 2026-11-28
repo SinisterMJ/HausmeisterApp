@@ -11,18 +11,52 @@
   <!-- Allgemein -->
   <t key="common.language">Sprache</t>
   <t key="common.install">📲 App installieren</t>
-  <t key="common.switch">wechseln</t>
-  <t key="common.next">Weiter</t>
   <t key="common.back">Zurück</t>
-  <t key="common.admin">Admin-Bereich</t>
   <t key="common.carry">Übertrag</t>
   <t key="common.min">{n} Min.</t>
 
-  <!-- Start / Anmeldung -->
-  <t key="start.login_title">Anmelden</t>
-  <t key="start.login_hint">Wer bist du? (Prototyp: Auswahl statt Login – wird im Audit-Log jedem Eintrag zugeordnet.)</t>
-  <t key="start.staff_label">MitarbeiterIn</t>
-  <t key="start.no_staff">Noch keine MitarbeiterInnen angelegt – bitte im <a href="{href}">Admin-Bereich</a> anlegen.</t>
+  <!-- Anmelden / Konto -->
+  <t key="common.profile">Mein Profil</t>
+  <t key="common.logout">Abmelden</t>
+  <t key="login.title">Anmelden</t>
+  <t key="login.username">Benutzername</t>
+  <t key="login.username_hint">Vorname.Nachname</t>
+  <t key="login.password">Passwort</t>
+  <t key="login.submit">Anmelden</t>
+  <t key="login.failed">Benutzername oder Passwort falsch.</t>
+  <t key="login.locked">Zu viele Fehlversuche. Bitte in ein paar Minuten erneut versuchen.</t>
+  <t key="login.forgot">Passwort vergessen? Bitte beim Admin melden – er setzt ein neues Startpasswort.</t>
+  <t key="pw.title">Passwort ändern</t>
+  <t key="pw.first_title">Eigenes Passwort festlegen</t>
+  <t key="pw.first_hint">Du meldest dich mit einem Startpasswort an. Bitte lege jetzt dein eigenes Passwort fest.</t>
+  <t key="pw.current">Aktuelles Passwort</t>
+  <t key="pw.new">Neues Passwort</t>
+  <t key="pw.new_hint">mindestens {n} Zeichen</t>
+  <t key="pw.confirm">Neues Passwort wiederholen</t>
+  <t key="pw.submit">Passwort speichern</t>
+  <t key="pw.too_short">Das Passwort muss mindestens {n} Zeichen lang sein.</t>
+  <t key="pw.same_as_old">Das neue Passwort muss sich vom bisherigen unterscheiden.</t>
+  <t key="pw.mismatch">Die beiden neuen Passwörter stimmen nicht überein.</t>
+  <t key="pw.wrong_current">Das aktuelle Passwort ist falsch.</t>
+  <t key="pw.changed">Passwort geändert. Andere Geräte wurden abgemeldet.</t>
+  <t key="profile.title">Mein Profil</t>
+  <t key="profile.username">Benutzername</t>
+  <t key="profile.photo">Profilfoto</t>
+  <t key="profile.photo_save">Foto speichern</t>
+  <t key="profile.photo_delete">Foto entfernen</t>
+  <t key="profile.photo_saved">Foto gespeichert.</t>
+  <t key="profile.photo_deleted">Foto entfernt.</t>
+  <t key="profile.password">Passwort</t>
+  <t key="err.login_required">Nicht angemeldet – bitte neu anmelden</t>
+  <t key="err.password_change_required">Bitte zuerst das Passwort ändern</t>
+  <t key="js.logout_checking">Prüfe, ob noch Daten auf die Übertragung warten …</t>
+  <t key="js.logout_ready">Auf diesem Gerät wartet nichts mehr auf die Übertragung.</t>
+  <t key="js.logout_pending">⏳ Auf diesem Gerät warten noch {n} Änderung(en) auf die Übertragung. Bitte mit Netz warten, bis alles übertragen ist – erst dann ist Abmelden möglich.</t>
+  <t key="js.logout_offline">Abmelden geht nur mit Netzverbindung.</t>
+  <t key="js.auth_lost">⚠ Anmeldung abgelaufen – die Daten bleiben auf dem Gerät gespeichert.</t>
+  <t key="js.login_again">Neu anmelden</t>
+
+  <!-- Start -->
   <t key="start.hello">Hallo {name}</t>
   <t key="start.ios_hint">📲 Als App installieren: unten auf <strong>Teilen</strong> tippen →
     <strong>„Zum Home-Bildschirm“</strong>. Danach die App nur noch über das Symbol öffnen – dann klappt auch das Arbeiten ohne Netz.</t>

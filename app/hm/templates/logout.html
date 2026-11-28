@@ -1,0 +1,46 @@
+{% extends "admin/base.html" if admin else "base.html" %}
+{% block title %}{{ t('common.logout') }}{% endblock %}
+{% macro box() %}
+<div class="card" style="max-width:480px">
+  <p id="logoutState">{{ t('js.logout_checking') }}</p>
+  <form method="post" action="{{ B }}/logout" id="logoutForm" hidden>
+    <button class="btn primary block" type="submit">{{ t('common.logout') }}</button>
+  </form>
+  <p><a href="{{ B }}{{ '/admin' if admin else '/' }}">← {{ t('common.back') }}</a></p>
+</div>
+{% endmacro %}
+{% block content %}{% if admin %}{{ super() }}{% else %}<h1>{{ t('common.logout') }}</h1>{{ box() }}{% endif %}{% endblock %}
+{% block admin %}<h1>Abmelden</h1>{{ box() }}{% endblock %}
+{% block scripts %}
+<script src="{{ S }}/outbox.js"></script>
+<script>
+/* Abmelden nur, wenn auf diesem Gerät nichts mehr auf die Übertragung wartet – sonst würden die Daten
+   später mit dem Konto der nächsten Person geschickt (und abgelehnt). Danach: gespeicherte Seiten löschen. */
+(async () => {
+  const st = document.getElementById('logoutState'), form = document.getElementById('logoutForm');
+  async function check() {
+    let p = { total: 0 };
+    try { p = await Outbox.pending(); } catch (e) { /* kein IndexedDB → nichts gespeichert */ }
+    if (p.total) { st.className = 'notice warn'; st.textContent = t('logout_pending', { n: p.total }); form.hidden = true; }
+    else { st.className = ''; st.textContent = t('logout_ready'); form.hidden = false; }
+  }
+  Outbox.on((type) => { if (type === 'sent' || type === 'idle') check(); });
+  await check();
+  Outbox.flush();
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!navigator.onLine) { alert(t('logout_offline')); return; }
+    if ((await Outbox.pending().catch(() => ({ total: 0 }))).total) { check(); return; }
+    form.querySelector('button').disabled = true;
+    try { for (const sn of await Outbox.allSnapshots()) await Outbox.dropSnapshot(sn.visit_id); } catch (err) { /* egal */ }
+    const sw = 'serviceWorker' in navigator && navigator.serviceWorker.controller;
+    if (sw) await new Promise((resolve) => {
+      const ch = new MessageChannel(); const timer = setTimeout(resolve, 3000);
+      ch.port1.onmessage = () => { clearTimeout(timer); resolve(); };
+      sw.postMessage({ type: 'logout' }, [ch.port2]);
+    });
+    form.submit();
+  });
+})();
+</script>
+{% endblock %}

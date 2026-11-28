@@ -63,3 +63,22 @@ def store_title(property_id: int, data: bytes) -> str:
     fname = f"{property_id}.jpg"
     img.save(config.TITLE_DIR / fname, "JPEG", quality=85)
     return fname
+
+
+STAFF_EDGE = 400  # Profilfoto: quadratisch, 400 × 400 px
+
+
+def store_staff(staff_id: int, data: bytes) -> str:
+    """Profilfoto quadratisch zuschneiden und speichern. Neuer Dateiname je Upload (kein veraltetes Bild im Cache)."""
+    import secrets
+    img = ImageOps.exif_transpose(Image.open(io.BytesIO(data))).convert("RGB")
+    img = ImageOps.fit(img, (STAFF_EDGE, STAFF_EDGE), Image.Resampling.LANCZOS)
+    fname = f"{staff_id}_{secrets.token_hex(4)}.jpg"
+    config.STAFF_DIR.mkdir(parents=True, exist_ok=True)
+    img.save(config.STAFF_DIR / fname, "JPEG", quality=85)
+    return fname
+
+
+def delete_staff(fname: str) -> None:
+    if fname and "/" not in fname and "\\" not in fname:
+        (config.STAFF_DIR / fname).unlink(missing_ok=True)

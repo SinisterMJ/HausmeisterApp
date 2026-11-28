@@ -24,11 +24,25 @@ class Base(DeclarativeBase):
 
 
 class Staff(Base):
-    """MitarbeiterIn (noch ohne Rollen/Login)."""
+    """Benutzerkonto: MitarbeiterIn („Vorname.Nachname“) oder Admin („admin“, is_admin)."""
     __tablename__ = "staff"
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(120))
     active: Mapped[bool] = mapped_column(Boolean, default=True)
+    username: Mapped[str | None] = mapped_column(String(80), unique=True, nullable=True)
+    password_hash: Mapped[str] = mapped_column(String(200), default="")  # leer = noch kein Passwort gesetzt
+    must_change_pw: Mapped[bool] = mapped_column(Boolean, default=True)   # Startpasswort beim 1. Login ändern
+    is_admin: Mapped[bool] = mapped_column(Boolean, default=False)
+    photo: Mapped[str] = mapped_column(String(100), default="")           # Profilfoto (Dateiname in STAFF_DIR)
+
+
+class AuthSession(Base):
+    """Angemeldetes Gerät. Gespeichert wird nur der SHA-256 des Tokens aus dem Cookie."""
+    __tablename__ = "auth_session"
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    staff_id: Mapped[int] = mapped_column(ForeignKey("staff.id", ondelete="CASCADE"), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    last_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
 class Property(Base):
@@ -244,6 +258,7 @@ def _migrate() -> None:
     """Bestehende Datenbanken an das Modell anpassen (Google Drive wurde entfernt)."""
     insp = inspect(engine)
     visit_cols = {c["name"] for c in insp.get_columns("visit")}
+    staff_cols = {c["name"] for c in insp.get_columns("staff")}
     prop_cols = {c["name"] for c in insp.get_columns("property")}
     with engine.begin() as c:
         if "drive_status" in visit_cols and "upload_status" not in visit_cols:
@@ -252,6 +267,14 @@ def _migrate() -> None:
             c.execute(text("ALTER TABLE visit DROP COLUMN drive_file_id"))
         if "drive_folder_id" in prop_cols:
             c.execute(text("ALTER TABLE property DROP COLUMN drive_folder_id"))
+        # Login (Konten statt Namensauswahl)
+        for col, ddl in (("username", "VARCHAR(80)"), ("password_hash", "VARCHAR(200) NOT NULL DEFAULT ''"),
+                         ("must_change_pw", "BOOLEAN NOT NULL DEFAULT true"),
+                         ("is_admin", "BOOLEAN NOT NULL DEFAULT false"), ("photo", "VARCHAR(100) NOT NULL DEFAULT ''")):
+            if col not in staff_cols:
+                c.execute(text(f"ALTER TABLE staff ADD COLUMN {col} {ddl}"))
+        if "username" not in staff_cols:
+            c.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ix_staff_username ON staff (username)"))
         if "upload_pending" not in visit_cols:
             c.execute(text("ALTER TABLE visit ADD COLUMN upload_pending BOOLEAN NOT NULL DEFAULT false"))
             # bisher gescheiterte Uploads einmalig für die automatische Wiederholung vormerken

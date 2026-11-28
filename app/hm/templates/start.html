@@ -1,20 +1,5 @@
 {% extends "base.html" %}
 {% block content %}
-{% if not staff %}
-  <h1>{{ t('start.login_title') }}</h1>
-  <div class="card">
-    <p class="muted">{{ t('start.login_hint') }}</p>
-    <form method="post" action="{{ B }}/whoami">
-      <input type="hidden" name="next" value="{{ next_url or '/' }}">
-      <label for="staff_id">{{ t('start.staff_label') }}</label>
-      <select name="staff_id" id="staff_id" required>
-        {% for s in staff_list %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
-      </select>
-      <p><button class="btn primary block" type="submit">{{ t('common.next') }}</button></p>
-    </form>
-    {% if not staff_list %}<p class="notice warn">{{ t('start.no_staff', href=B ~ '/admin') }}</p>{% endif %}
-  </div>
-{% else %}
   <h1>{{ t('start.hello', name=staff.name) }}</h1>
   <p class="notice small" id="iosInstallHint" hidden>{{ t('start.ios_hint') }}</p>
   <p class="notice warn small" id="insecureHint" hidden>{{ t('start.insecure') }}</p>
@@ -44,15 +29,12 @@
       <div><strong>{{ p.name }}</strong><br><span class="small muted">{{ p.address }}</span></div>
     </a>
     {% else %}
-    <p style="padding:12px" class="muted">{{ t('start.no_props') }} <a href="{{ B }}/admin">{{ t('common.admin') }}</a></p>
+    <p style="padding:12px" class="muted">{{ t('start.no_props') }}</p>
     {% endfor %}
   </div>
-  <p class="small"><a href="{{ B }}/admin">{{ t('common.admin') }}</a></p>
-{% endif %}
 {% endblock %}
 {% block scripts %}
-{% if staff %}
-<script src="{{ B }}/static/outbox.js"></script>
+<script src="{{ S }}/outbox.js"></script>
 <script>
 /* Offline gestartete bzw. noch nicht vollständig übertragene Einsätze dieses Geräts anzeigen */
 (async () => {
@@ -92,5 +74,4 @@
   Outbox.flush();
 })();
 </script>
-{% endif %}
 {% endblock %}

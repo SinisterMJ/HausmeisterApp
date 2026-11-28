@@ -5,17 +5,50 @@
 
   <t key="common.language">Limbă</t>
   <t key="common.install">📲 Instalează aplicația</t>
-  <t key="common.switch">schimbă</t>
-  <t key="common.next">Continuă</t>
   <t key="common.back">Înapoi</t>
-  <t key="common.admin">Zona de administrare</t>
   <t key="common.carry">Reportat</t>
   <t key="common.min">{n} min.</t>
 
-  <t key="start.login_title">Autentificare</t>
-  <t key="start.login_hint">Cine ești? (Prototip: selecție în loc de login – fiecare înregistrare îți este atribuită în jurnalul de audit.)</t>
-  <t key="start.staff_label">Angajat(ă)</t>
-  <t key="start.no_staff">Nu există încă angajați – te rugăm să-i adaugi în <a href="{href}">zona de administrare</a>.</t>
+  <t key="common.profile">Profilul meu</t>
+  <t key="common.logout">Deconectare</t>
+  <t key="login.title">Autentificare</t>
+  <t key="login.username">Nume de utilizator</t>
+  <t key="login.username_hint">Prenume.Nume</t>
+  <t key="login.password">Parolă</t>
+  <t key="login.submit">Autentificare</t>
+  <t key="login.failed">Nume de utilizator sau parolă greșită.</t>
+  <t key="login.locked">Prea multe încercări eșuate. Te rugăm să încerci din nou peste câteva minute.</t>
+  <t key="login.forgot">Ai uitat parola? Te rugăm să contactezi administratorul – va seta o nouă parolă de start.</t>
+  <t key="pw.title">Schimbă parola</t>
+  <t key="pw.first_title">Setează-ți propria parolă</t>
+  <t key="pw.first_hint">Te-ai autentificat cu o parolă de start. Te rugăm să-ți setezi acum propria parolă.</t>
+  <t key="pw.current">Parola actuală</t>
+  <t key="pw.new">Parola nouă</t>
+  <t key="pw.new_hint">cel puțin {n} caractere</t>
+  <t key="pw.confirm">Repetă parola nouă</t>
+  <t key="pw.submit">Salvează parola</t>
+  <t key="pw.too_short">Parola trebuie să aibă cel puțin {n} caractere.</t>
+  <t key="pw.same_as_old">Parola nouă trebuie să fie diferită de cea anterioară.</t>
+  <t key="pw.mismatch">Cele două parole noi nu coincid.</t>
+  <t key="pw.wrong_current">Parola actuală este greșită.</t>
+  <t key="pw.changed">Parola a fost schimbată. Celelalte dispozitive au fost deconectate.</t>
+  <t key="profile.title">Profilul meu</t>
+  <t key="profile.username">Nume de utilizator</t>
+  <t key="profile.photo">Fotografie de profil</t>
+  <t key="profile.photo_save">Salvează fotografia</t>
+  <t key="profile.photo_delete">Șterge fotografia</t>
+  <t key="profile.photo_saved">Fotografia a fost salvată.</t>
+  <t key="profile.photo_deleted">Fotografia a fost ștearsă.</t>
+  <t key="profile.password">Parolă</t>
+  <t key="err.login_required">Neautentificat – te rugăm să te autentifici din nou</t>
+  <t key="err.password_change_required">Te rugăm să schimbi mai întâi parola</t>
+  <t key="js.logout_checking">Se verifică dacă mai există date care așteaptă transmiterea …</t>
+  <t key="js.logout_ready">Pe acest dispozitiv nu mai așteaptă nimic transmiterea.</t>
+  <t key="js.logout_pending">⏳ Pe acest dispozitiv mai așteaptă {n} modificare/modificări transmiterea. Te rugăm să rămâi conectat până când totul este transmis – abia apoi te poți deconecta.</t>
+  <t key="js.logout_offline">Deconectarea este posibilă doar cu conexiune la internet.</t>
+  <t key="js.auth_lost">⚠ Sesiunea a expirat – datele rămân salvate pe dispozitiv.</t>
+  <t key="js.login_again">Autentifică-te din nou</t>
+
   <t key="start.hello">Bună, {name}</t>
   <t key="start.ios_hint">📲 Instalează ca aplicație: atinge <strong>Partajare</strong> jos →
     <strong>„Adaugă pe ecranul principal”</strong>. Apoi deschide aplicația doar din pictogramă – așa funcționează și lucrul fără internet.</t>
