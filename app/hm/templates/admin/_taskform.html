@@ -1,26 +1,26 @@
-{# Formularfelder für Aufgaben – erwartet t (oder None) und p #}
+{# Formularfelder für Aufgaben – erwartet task (oder None) und p #}
 <div class="row">
-  <div style="flex:2 1 260px"><label>Aufgabe</label><input type="text" name="title" value="{{ t.title if t else '' }}" required placeholder="z. B. Treppenhaus wischen"></div>
+  <div style="flex:2 1 260px"><label>Aufgabe</label><input type="text" name="title" value="{{ task.title if task else '' }}" required placeholder="z. B. Treppenhaus wischen"></div>
   <div><label>Segment / Bereich</label>
     <select name="segment_id"><option value="">Allgemein</option>
-      {% for s in p.segments %}<option value="{{ s.id }}" {% if t and t.segment_id == s.id %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
+      {% for s in p.segments %}<option value="{{ s.id }}" {% if task and task.segment_id == s.id %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
     </select></div>
 </div>
 <label>Beschreibung (optional)</label>
-<input type="text" name="description" value="{{ t.description if t else '' }}">
+<input type="text" name="description" value="{{ task.description if task else '' }}">
 <div class="row">
   <div><label>Wiederholung</label>
     <select name="recurrence">
-      {% set cur = (t.rec_kind ~ ':' ~ (t.rec_interval if t.rec_kind != 'once' else 0)) if t else 'weeks:1' %}
+      {% set cur = (task.rec_kind ~ ':' ~ (task.rec_interval if task.rec_kind != 'once' else 0)) if task else 'weeks:1' %}
       {% for val, lab in RECURRENCE_CHOICES %}<option value="{{ val }}" {% if val == cur %}selected{% endif %}>{{ lab }}</option>{% endfor %}
     </select></div>
-  <div><label>Start / Datum</label><input type="date" name="start_date" value="{{ t.start_date.isoformat() if t else '' }}"></div>
+  <div><label>Start / Datum</label><input type="date" name="start_date" value="{{ task.start_date.isoformat() if task else '' }}"></div>
   <div><label>Saison von</label><select name="season_from"><option value="">ganzjährig</option>
-    {% for m in range(1, 13) %}<option value="{{ m }}" {% if t and t.season_from == m %}selected{% endif %}>{{ MONTHS[m] }}</option>{% endfor %}</select></div>
+    {% for m in range(1, 13) %}<option value="{{ m }}" {% if task and task.season_from == m %}selected{% endif %}>{{ MONTHS[m] }}</option>{% endfor %}</select></div>
   <div><label>bis</label><select name="season_to"><option value="">–</option>
-    {% for m in range(1, 13) %}<option value="{{ m }}" {% if t and t.season_to == m %}selected{% endif %}>{{ MONTHS[m] }}</option>{% endfor %}</select></div>
+    {% for m in range(1, 13) %}<option value="{{ m }}" {% if task and task.season_to == m %}selected{% endif %}>{{ MONTHS[m] }}</option>{% endfor %}</select></div>
 </div>
 <div class="row">
-  <label class="check"><input type="checkbox" name="photo_required" {% if t and t.photo_required %}checked{% endif %}> Foto erforderlich</label>
-  <label class="check"><input type="checkbox" name="active" {% if not t or t.active %}checked{% endif %}> aktiv</label>
+  <label class="check"><input type="checkbox" name="photo_required" {% if task and task.photo_required %}checked{% endif %}> Foto erforderlich</label>
+  <label class="check"><input type="checkbox" name="active" {% if not task or task.active %}checked{% endif %}> aktiv</label>
 </div>

@@ -363,6 +363,17 @@ Das Ergebnis steht im PDF und in der Mail („WEITERBERECHENBAR AN KUNDiNNEN“)
 
 ## Tests
 
+**Unit-Tests** (ohne laufende App, SQLite statt PostgreSQL, ca. 2 s): Wiederholungslogik (KW, Saison über den
+Jahreswechsel, Monatsenden, Übertrag), Freikontingent inkl. Monatsgrenze in Ortszeit, Rechte im Verwaltungsbereich
+und ein Rundgang durch die Admin-Seiten. Laufen auch bei jedem Push auf GitHub (`.github/workflows/tests.yml`).
+
+```bash
+pip install -r requirements-dev.txt
+pytest
+```
+
+**Durchläufe gegen eine laufende App** (Browser bzw. HTTP):
+
 ```bash
 pip install playwright httpx pillow && playwright install chromium
 # frische DB mit SEED_DEMO=true, App auf :8000

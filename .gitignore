@@ -12,3 +12,6 @@ venv/
 # Lokale Daten, falls ohne Docker entwickelt wird (DATA_DIR=./data)
 data/
 app/data/
+
+# Screenshots der Browser-Tests (SHOTS_DIR)
+shots/

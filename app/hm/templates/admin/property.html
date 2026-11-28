@@ -68,18 +68,18 @@
   <h2>Aufgaben (Reihenfolge = Laufweg)</h2>
   {% if task_kept %}<p class="notice small">Die Aufgabe wurde in bisherigen Einsätzen verwendet und deshalb nur deaktiviert, nicht gelöscht. So bleiben deren Ergebnisse erhalten.</p>{% endif %}
   <table><tr><th></th><th>Aufgabe</th><th>Segment</th><th>Wiederholung</th><th>Diese KW</th><th>Nächste Fälligkeit</th><th></th></tr>
-  {% for t in p.tasks %}<tr{% if not t.active %} class="muted"{% endif %}>
-    <td><form method="post" action="{{ B }}/admin/task/{{ t.id }}"><button class="btn small" name="action" value="up">↑</button><button class="btn small" name="action" value="down">↓</button></form></td>
-    <td><strong>{{ t.title }}</strong>{% if t.photo_required %} <span class="badge warn">📷</span>{% endif %}{% if not t.active %} (inaktiv){% endif %}<br><span class="small muted">{{ t.description }}</span></td>
-    <td>{{ t.segment.name if t.segment else 'Allgemein' }}</td>
-    <td class="small">{{ recurrence_label(t.rec_kind, t.rec_interval) }} ab {{ t.start_date|date }}{% if t.season_from and t.season_to %}<br>Saison {{ MONTHS[t.season_from] }}–{{ MONTHS[t.season_to] }}{% endif %}</td>
-    <td class="small">{% if due.get(t.id) %}{% if due[t.id].carried_over %}<span class="badge carry">Übertrag</span>{% else %}<span class="badge">fällig</span>{% endif %}{% endif %}</td>
-    <td class="small">{{ nxt[t.id]|date if nxt[t.id] else '–' }}</td>
-    <td><a class="btn small" href="{{ B }}/admin/task/{{ t.id }}">bearbeiten</a></td></tr>
+  {% for task in p.tasks %}<tr{% if not task.active %} class="muted"{% endif %}>
+    <td><form method="post" action="{{ B }}/admin/task/{{ task.id }}"><button class="btn small" name="action" value="up">↑</button><button class="btn small" name="action" value="down">↓</button></form></td>
+    <td><strong>{{ task.title }}</strong>{% if task.photo_required %} <span class="badge warn">📷</span>{% endif %}{% if not task.active %} (inaktiv){% endif %}<br><span class="small muted">{{ task.description }}</span></td>
+    <td>{{ task.segment.name if task.segment else 'Allgemein' }}</td>
+    <td class="small">{{ recurrence_label(task.rec_kind, task.rec_interval) }} ab {{ task.start_date|date }}{% if task.season_from and task.season_to %}<br>Saison {{ MONTHS[task.season_from] }}–{{ MONTHS[task.season_to] }}{% endif %}</td>
+    <td class="small">{% if due.get(task.id) %}{% if due[task.id].carried_over %}<span class="badge carry">Übertrag</span>{% else %}<span class="badge">fällig</span>{% endif %}{% endif %}</td>
+    <td class="small">{{ nxt[task.id]|date if nxt[task.id] else '–' }}</td>
+    <td><a class="btn small" href="{{ B }}/admin/task/{{ task.id }}">bearbeiten</a></td></tr>
   {% else %}<tr><td colspan="7" class="muted">Noch keine Aufgaben.</td></tr>{% endfor %}</table>
   <h3>Neue Aufgabe</h3>
   <form method="post" action="{{ B }}/admin/l/{{ p.id }}/task">
-    {% with t=None %}{% include "admin/_taskform.html" %}{% endwith %}
+    {% with task=None %}{% include "admin/_taskform.html" %}{% endwith %}
     <button class="btn primary" type="submit">+ Aufgabe anlegen</button>
   </form>
 </div>

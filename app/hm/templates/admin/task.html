@@ -4,7 +4,7 @@
 <h1>Aufgabe bearbeiten</h1>
 <p><a href="{{ B }}/admin/l/{{ p.id }}#aufgaben">← {{ p.name }}</a></p>
 <div class="card">
-  <form method="post" action="{{ B }}/admin/task/{{ t.id }}">
+  <form method="post" action="{{ B }}/admin/task/{{ task.id }}">
     {% include "admin/_taskform.html" %}
     <div class="row" style="margin-top:12px">
       <button class="btn primary" name="action" value="save">Speichern</button>
