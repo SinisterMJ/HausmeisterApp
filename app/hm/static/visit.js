@@ -8,7 +8,9 @@
   const VID = SERVER ? SERVER.visit_id : (location.pathname.match(/\/e\/([0-9a-f-]{36})/) || [])[1];
   const BASE = window.HM_BASE || '';
   const API = `${BASE}/api/e/${VID}`;
-  const TAB_LABELS = { 1: 'Hausmeister-Aufgaben', 2: 'Winterdienst & Sondereinsätze', 3: 'Zählerstände', 4: 'Material & Kleinreparaturen' };
+  const t = window.t, tv = window.tv, LOC = window.HM_LOCALE;   // Texte aus i18n/<sprache>.xml
+  const TAB_LABELS = { 1: t('tab1'), 2: t('tab2'), 3: t('tab3'), 4: t('tab4') };
+  const OTHER = 'Sonstiges';   // gespeicherter Wert (bleibt deutsch), Anzeige über tv()
   let S = SERVER;            // aktueller Zustand
   let current = 1;           // aktiver Reiter
   const objectUrls = {};     // photoId -> lokale Vorschau
@@ -42,6 +44,7 @@
     return [...new Uint8Array(d)].map((v) => v.toString(16).padStart(2, '0')).join('');
   }
   const now = () => String(Date.now());
+  const changesText = (p) => (p.photos ? t('changes_photos', { n: p.total, p: p.photos }) : t('changes', { n: p.total }));
   let snapTimer = null;
   function saveSnapshot(immediate) {
     clearTimeout(snapTimer);
@@ -90,7 +93,7 @@
 
   async function removePhoto(list, idx, rerender) {
     const p = list[idx];
-    if (!confirm('Foto entfernen?')) return;
+    if (!confirm(t('photo_remove_q'))) return;
     list.splice(idx, 1);
     const wasPending = await Outbox.removePendingPhoto(p.id);
     if (!wasPending) send('DELETE', `/photo/${p.id}`);
@@ -102,17 +105,17 @@
     const row = h('div', { class: 'photos' });
     list.forEach((p, i) => {
       const src = objectUrls[p.id] || p.url || '';
-      const img = h('img', { src, alt: 'Foto' });
+      const img = h('img', { src, alt: t('photo') });
       if (!src) Outbox.getBlob('photo:' + p.id).then((b) => {
         if (b) { objectUrls[p.id] = URL.createObjectURL(new Blob([b], { type: 'image/jpeg' })); img.src = objectUrls[p.id]; }
       });
       row.append(h('div', { class: 'ph', 'data-photo': p.id }, img,
         h('span', { class: 'st' }, p.pending ? '⏳' : '✓'),
-        h('button', { class: 'del', type: 'button', title: 'Foto entfernen', onclick: () => removePhoto(list, i, rerender) }, '×')));
+        h('button', { class: 'del', type: 'button', title: t('photo_remove'), onclick: () => removePhoto(list, i, rerender) }, '×')));
     });
     const input = h('input', { type: 'file', accept: 'image/*', capture: 'environment',
       onchange: (e) => { const f = [...e.target.files]; e.target.value = ''; addPhotos(f, tab, ref, list, rerender); } });
-    row.append(h('label', { class: 'add', title: 'Foto aufnehmen' }, '+', input));
+    row.append(h('label', { class: 'add', title: t('photo_take') }, '+', input));
     return row;
   }
 
@@ -133,24 +136,24 @@
   }
 
   function renderTasks(pane) {
-    if (!allTasks().length) pane.append(h('div', { class: 'notice' }, 'Für diese KW sind keine Aufgaben fällig.'));
+    if (!allTasks().length) pane.append(h('div', { class: 'notice' }, t('no_tasks')));
     for (const g of S.groups) {
-      pane.append(h('h3', {}, g.carried ? '↑ Übertrag aus der Vorwoche' : g.segment));
+      pane.append(h('h3', {}, g.carried ? t('carried_group') : tv(g.segment)));
       for (const it of g.items) {
         const cls = ['task', it.carried_over ? 'carried' : '', it.status || ''].join(' ');
         const card = h('div', { class: cls, 'data-task': it.task_id },
           h('div', { class: 'title' }, it.title),
           it.description ? h('div', { class: 'small' }, it.description) : null,
           h('div', { class: 'meta' },
-            it.carried_over ? h('span', { class: 'badge carry' }, 'aus Vorwoche') : null, ' ',
-            it.photo_required ? h('span', { class: 'badge warn' }, '📷 Foto-Pflicht') : null, ' ',
-            'fällig ' + new Date(it.occurrence).toLocaleDateString('de-DE')),
+            it.carried_over ? h('span', { class: 'badge carry' }, t('from_last_week')) : null, ' ',
+            it.photo_required ? h('span', { class: 'badge warn' }, t('photo_required')) : null, ' ',
+            t('due', { date: new Date(it.occurrence).toLocaleDateString(LOC) })),
           h('div', { class: 'seg-actions' },
-            h('button', { type: 'button', class: 'btn small' + (it.status === 'done' ? ' on' : ''), onclick: () => setTaskStatus(it, 'done') }, '✓ Erledigt'),
-            h('button', { type: 'button', class: 'btn small warn' + (it.status === 'not_done' ? ' on' : ''), onclick: () => setTaskStatus(it, 'not_done') }, '✗ Nicht erledigt / verschoben')));
+            h('button', { type: 'button', class: 'btn small' + (it.status === 'done' ? ' on' : ''), onclick: () => setTaskStatus(it, 'done') }, t('done')),
+            h('button', { type: 'button', class: 'btn small warn' + (it.status === 'not_done' ? ' on' : ''), onclick: () => setTaskStatus(it, 'not_done') }, t('not_done'))));
         if (it.status === 'not_done') {
-          card.append(h('label', {}, 'Begründung (Pflicht)'),
-            h('textarea', { 'data-reason': it.task_id, value: it.reason || '', placeholder: 'z. B. Zugang versperrt, Material fehlt …',
+          card.append(h('label', {}, t('reason_required')),
+            h('textarea', { 'data-reason': it.task_id, value: it.reason || '', placeholder: t('reason_ph'),
               onchange: (e) => { it.reason = e.target.value.trim(); if (it.reason) send('PUT', `/task/${it.task_id}`, { status: 'not_done', reason: it.reason }); else saveSnapshot(); } }));
         }
         card.append(photoRow(it.photos, 1, `task:${it.task_id}`, () => renderTab(1)));
@@ -158,56 +161,56 @@
       }
     }
     // Kommunikationsbox
-    const ta = h('textarea', { id: 'msgText', placeholder: 'Nachricht an die Objektleitung (geht sofort per E-Mail raus) …' });
+    const ta = h('textarea', { id: 'msgText', placeholder: t('msg_ph') });
     pane.append(h('div', { class: 'card' },
-      h('h2', {}, '💬 Kommunikationsbox'),
+      h('h2', {}, t('msg_box')),
       ...S.messages.map((m) => h('div', { class: 'small' }, (m.pending ? '⏳ ' : '✓ ') + (m.at || '') + ' – ' + m.text)),
       ta,
       h('p', {}, h('button', { type: 'button', class: 'btn', onclick: () => {
         const text = ta.value.trim();
         if (!text) return;
         const id = uuid();
-        S.messages.push({ id, text, at: new Date().toLocaleString('de-DE'), pending: true });
+        S.messages.push({ id, text, at: new Date().toLocaleString(LOC), pending: true });
         send('PUT', `/message/${id}`, { text });
         renderTab(1);
-      } }, 'Senden'))));
+      } }, t('send')))));
   }
 
   // ------------------------------------------------------------ Reiter 2: Winterdienst
   function renderWinter(pane) {
-    pane.append(h('p', { class: 'muted' }, 'Nur ausfüllen, wenn ein Einsatz nötig war – sonst einfach unten bestätigen.'));
+    pane.append(h('p', { class: 'muted' }, t('winter_hint')));
     S.winter.forEach((w, idx) => {
       const save = () => send('PUT', `/winter/${w.id}`, { activities: w.activities, note: w.note });
       pane.append(h('div', { class: 'entry' },
-        h('div', { class: 'head' }, h('strong', {}, `Einsatz ${idx + 1}`),
-          h('button', { type: 'button', class: 'btn small danger', onclick: () => { if (!confirm('Eintrag löschen?')) return; S.winter.splice(idx, 1); send('DELETE', `/winter/${w.id}`); renderTab(2); } }, 'Löschen')),
+        h('div', { class: 'head' }, h('strong', {}, t('winter_entry', { n: idx + 1 })),
+          h('button', { type: 'button', class: 'btn small danger', onclick: () => { if (!confirm(t('delete_entry_q'))) return; S.winter.splice(idx, 1); send('DELETE', `/winter/${w.id}`); renderTab(2); } }, t('delete'))),
         ...S.winter_activities.map((a) => h('label', { class: 'check' },
           h('input', { type: 'checkbox', checked: w.activities.includes(a), onchange: (e) => {
-            w.activities = e.target.checked ? [...w.activities, a] : w.activities.filter((x) => x !== a); save(); } }), a)),
-        h('label', {}, 'Freitext (optional)'),
+            w.activities = e.target.checked ? [...w.activities, a] : w.activities.filter((x) => x !== a); save(); } }), tv(a))),
+        h('label', {}, t('note_optional')),
         h('textarea', { value: w.note, onchange: (e) => { w.note = e.target.value; save(); } }),
         photoRow(w.photos, 2, w.id, () => renderTab(2))));
     });
     pane.append(h('button', { type: 'button', class: 'btn block', onclick: () => {
       const w = { id: uuid(), activities: [], note: '', photos: [] };
       S.winter.push(w); send('PUT', `/winter/${w.id}`, { activities: [], note: '' }); renderTab(2);
-    } }, '＋ Winterdienst / Sondereinsatz erfassen'));
-    pane.append(h('p', { class: 'small muted' }, 'Server-Zeitstempel werden automatisch erfasst. (GPS & Wetter: in diesem Prototyp noch nicht aktiv.)'));
+    } }, t('winter_add')));
+    pane.append(h('p', { class: 'small muted' }, t('winter_info')));
   }
 
   // ------------------------------------------------------------ Reiter 3: Zähler
   function renderMeters(pane) {
-    if (!S.meters.length) pane.append(h('div', { class: 'notice warn' }, 'Für diese Liegenschaft sind keine Zähler hinterlegt.'));
+    if (!S.meters.length) pane.append(h('div', { class: 'notice warn' }, t('no_meters')));
     S.readings.forEach((r, idx) => {
       const save = () => send('PUT', `/reading/${r.id}`, { meter_id: r.meter_id, value: r.value });
       pane.append(h('div', { class: 'entry' },
-        h('div', { class: 'head' }, h('strong', {}, `Ablesung ${idx + 1}`),
-          h('button', { type: 'button', class: 'btn small danger', onclick: () => { if (!confirm('Ablesung löschen?')) return; S.readings.splice(idx, 1); send('DELETE', `/reading/${r.id}`); renderTab(3); } }, 'Löschen')),
-        h('label', {}, 'Zähler'),
+        h('div', { class: 'head' }, h('strong', {}, t('reading', { n: idx + 1 })),
+          h('button', { type: 'button', class: 'btn small danger', onclick: () => { if (!confirm(t('delete_reading_q'))) return; S.readings.splice(idx, 1); send('DELETE', `/reading/${r.id}`); renderTab(3); } }, t('delete'))),
+        h('label', {}, t('meter')),
         h('select', { onchange: (e) => { r.meter_id = Number(e.target.value); save(); } },
-          ...S.meters.map((m) => h('option', { value: m.id, selected: m.id === r.meter_id ? 'selected' : null }, `${m.name} (Nr. ${m.number || '–'})`))),
-        h('label', {}, 'Zählerstand (optional, Foto genügt)'),
-        h('input', { type: 'text', inputmode: 'decimal', value: r.value, placeholder: 'z. B. 012345,6',
+          ...S.meters.map((m) => h('option', { value: m.id, selected: m.id === r.meter_id ? 'selected' : null }, t('meter_option', { name: m.name, number: m.number || '–' })))),
+        h('label', {}, t('reading_value')),
+        h('input', { type: 'text', inputmode: 'decimal', value: r.value, placeholder: t('reading_ph'),
           onchange: (e) => { r.value = e.target.value.trim(); save(); } }),
         photoRow(r.photos, 3, r.id, () => renderTab(3))));
     });
@@ -216,54 +219,54 @@
       const m = S.meters.find((x) => !read.has(x.id)) || S.meters[0];
       const r = { id: uuid(), meter_id: m.id, value: '', photos: [] };
       S.readings.push(r); send('PUT', `/reading/${r.id}`, { meter_id: r.meter_id, value: '' }); renderTab(3);
-    } }, '＋ Zählerstand erfassen'));
-    pane.append(h('label', {}, 'Kommentar zu den Zählern (z. B. defekte Plombe, schlecht zugänglich)'),
+    } }, t('reading_add')));
+    pane.append(h('label', {}, t('meter_comment')),
       h('textarea', { value: S.meter_comment || '', onchange: (e) => { S.meter_comment = e.target.value; send('PUT', '/meter-comment', { text: S.meter_comment }); } }));
   }
 
   // ------------------------------------------------------------ Reiter 4: Material & Kleinreparaturen
   function renderMaterial(pane) {
-    pane.append(h('div', { class: 'notice' }, h('strong', {}, '📄 Vertragsrahmen: '), S.free_text));
+    pane.append(h('div', { class: 'notice' }, h('strong', {}, t('contract')), S.free_text));
     S.materials.forEach((m, idx) => {
       const save = () => send('PUT', `/material/${m.id}`, { material: m.material, quantity: m.quantity, repair_minutes: m.repair_minutes, repair_description: m.repair_description });
-      const choice = S.material_choices.includes(m.material) ? m.material : (m.material ? 'Sonstiges' : '');
-      const other = choice === 'Sonstiges' && m.material !== 'Sonstiges' ? m.material.replace(/^Sonstiges: /, '') : '';
-      const otherInput = h('input', { type: 'text', value: other, placeholder: 'Was genau?', style: choice === 'Sonstiges' ? '' : 'display:none',
-        onchange: (e) => { m.material = e.target.value.trim() ? `Sonstiges: ${e.target.value.trim()}` : 'Sonstiges'; save(); } });
+      const choice = S.material_choices.includes(m.material) ? m.material : (m.material ? OTHER : '');
+      const other = choice === OTHER && m.material !== OTHER ? m.material.replace(/^Sonstiges: /, '') : '';
+      const otherInput = h('input', { type: 'text', value: other, placeholder: t('other_ph'), style: choice === OTHER ? '' : 'display:none',
+        onchange: (e) => { m.material = e.target.value.trim() ? `${OTHER}: ${e.target.value.trim()}` : OTHER; save(); } });
       const minutes = h('input', { type: 'number', min: 0, step: 5, inputmode: 'numeric', value: m.repair_minutes || '',
         onchange: (e) => { m.repair_minutes = Math.max(0, parseInt(e.target.value || '0', 10) || 0); save(); updateTotal(); } });
       pane.append(h('div', { class: 'entry' },
-        h('div', { class: 'head' }, h('strong', {}, `Position ${idx + 1}`),
-          h('button', { type: 'button', class: 'btn small danger', onclick: () => { if (!confirm('Position löschen?')) return; S.materials.splice(idx, 1); send('DELETE', `/material/${m.id}`); renderTab(4); } }, 'Löschen')),
+        h('div', { class: 'head' }, h('strong', {}, t('position', { n: idx + 1 })),
+          h('button', { type: 'button', class: 'btn small danger', onclick: () => { if (!confirm(t('delete_position_q'))) return; S.materials.splice(idx, 1); send('DELETE', `/material/${m.id}`); renderTab(4); } }, t('delete'))),
         h('div', { class: 'row' },
-          h('div', {}, h('label', {}, 'Verbrauchtes Material'),
-            h('select', { onchange: (e) => { const v = e.target.value; otherInput.style.display = v === 'Sonstiges' ? '' : 'none'; m.material = v; save(); } },
-              h('option', { value: '' }, '– kein Material –'),
-              ...S.material_choices.map((c) => h('option', { value: c, selected: c === choice ? 'selected' : null }, c))),
+          h('div', {}, h('label', {}, t('material_used')),
+            h('select', { onchange: (e) => { const v = e.target.value; otherInput.style.display = v === OTHER ? '' : 'none'; m.material = v; save(); } },
+              h('option', { value: '' }, t('no_material')),
+              ...S.material_choices.map((c) => h('option', { value: c, selected: c === choice ? 'selected' : null }, tv(c)))),
             otherInput),
-          h('div', {}, h('label', {}, 'Menge / Beschreibung'),
-            h('input', { type: 'text', value: m.quantity, placeholder: 'z. B. 2 Stück E27', onchange: (e) => { m.quantity = e.target.value; save(); } }))),
+          h('div', {}, h('label', {}, t('quantity')),
+            h('input', { type: 'text', value: m.quantity, placeholder: t('quantity_ph'), onchange: (e) => { m.quantity = e.target.value; save(); } }))),
         h('div', { class: 'row' },
-          h('div', {}, h('label', {}, 'Arbeitszeit Reparatur (Min.)'), minutes,
+          h('div', {}, h('label', {}, t('repair_minutes')), minutes,
             h('div', { class: 'quick' }, ...[15, 30, 45].map((n) => h('button', { type: 'button', class: 'btn small',
               onclick: () => { m.repair_minutes = n; minutes.value = n; save(); updateTotal(); } }, `${n}′`)))),
-          h('div', {}, h('label', {}, 'Tätigkeit'),
-            h('textarea', { value: m.repair_description, placeholder: 'z. B. Fassung im Keller repariert und Leuchtmittel getauscht', onchange: (e) => { m.repair_description = e.target.value; save(); } }))),
+          h('div', {}, h('label', {}, t('activity')),
+            h('textarea', { value: m.repair_description, placeholder: t('activity_ph'), onchange: (e) => { m.repair_description = e.target.value; save(); } }))),
         photoRow(m.photos, 4, m.id, () => renderTab(4))));
     });
     pane.append(h('div', { class: 'small', id: 'repairTotal' }));
     pane.append(h('button', { type: 'button', class: 'btn block', onclick: () => {
       const m = { id: uuid(), material: '', quantity: '', repair_minutes: 0, repair_description: '', photos: [] };
       S.materials.push(m); send('PUT', `/material/${m.id}`, { material: '', quantity: '', repair_minutes: 0, repair_description: '' }); renderTab(4);
-    } }, '＋ Material / Kleinreparatur erfassen'));
-    pane.append(h('p', { class: 'small muted' }, 'Nichts verbraucht und nichts repariert? Einfach unten bestätigen.'));
+    } }, t('material_add')));
+    pane.append(h('p', { class: 'small muted' }, t('material_hint')));
     updateTotal();
   }
   function updateTotal() {
     const el = document.getElementById('repairTotal');
     if (!el) return;
     const sum = S.materials.reduce((a, m) => a + (m.repair_minutes || 0), 0);
-    el.textContent = sum ? `Reparaturzeit in diesem Einsatz: ${sum} Min. (Verrechnung mit dem Freikontingent im Abschluss)` : '';
+    el.textContent = sum ? t('repair_total', { n: sum }) : '';
   }
 
   // ------------------------------------------------------------ Navigation & Bestätigung
@@ -285,24 +288,24 @@
     document.querySelectorAll('.tabpane').forEach((p) => p.classList.toggle('active', p.id === `tab${current}`));
     const btn = document.getElementById('confirmBtn');
     const done = confirmedCount();
-    btn.textContent = S.confirmed[current] ? `✓ Bestätigt – Weiter (${done}/4)` : `Bestätigen & Weiter (${current}/4)`;
+    btn.textContent = S.confirmed[current] ? t('confirmed_next', { n: done }) : t('confirm_next_n', { n: current });
     document.getElementById('finishBtn').hidden = done < 4;
-    document.getElementById('progress').textContent = `${done}/4 Reiter bestätigt`;
+    document.getElementById('progress').textContent = t('progress', { n: done });
   }
   function show(n) { current = n; renderTab(n); window.scrollTo({ top: 0, behavior: 'smooth' }); }
 
   function validate(n) {
     if (n === 1) {
       const missingReason = allTasks().filter((t) => t.status === 'not_done' && !t.reason);
-      if (missingReason.length) { alert('Bitte Begründung angeben für: ' + missingReason.map((t) => t.title).join(', ')); return false; }
+      if (missingReason.length) { alert(t('need_reason', { list: missingReason.map((x) => x.title).join(', ') })); return false; }
       const missingPhoto = allTasks().filter((t) => t.status === 'done' && t.photo_required && !t.photos.length);
-      if (missingPhoto.length) { alert('Foto-Pflicht: Bitte Foto aufnehmen für: ' + missingPhoto.map((t) => t.title).join(', ')); return false; }
+      if (missingPhoto.length) { alert(t('need_photo', { list: missingPhoto.map((x) => x.title).join(', ') })); return false; }
       const open = allTasks().filter((t) => !t.status);
       if (open.length) { askReason(open); return false; }
     }
-    if (n === 2 && S.winter.some((w) => !w.activities.length)) { alert('Bitte bei jedem Winterdienst-Eintrag eine Tätigkeit auswählen oder den Eintrag löschen.'); return false; }
-    if (n === 3 && S.readings.some((r) => !r.value && !r.photos.length)) { alert('Jede Ablesung braucht ein Foto oder einen Zählerstand.'); return false; }
-    if (n === 4 && S.materials.some((m) => !m.material && !m.repair_minutes)) { alert('Jede Position braucht Material oder Reparaturzeit – oder bitte löschen.'); return false; }
+    if (n === 2 && S.winter.some((w) => !w.activities.length)) { alert(t('need_winter')); return false; }
+    if (n === 3 && S.readings.some((r) => !r.value && !r.photos.length)) { alert(t('need_reading')); return false; }
+    if (n === 4 && S.materials.some((m) => !m.material && !m.repair_minutes)) { alert(t('need_material')); return false; }
     return true;
   }
   function askReason(open) {
@@ -330,17 +333,17 @@
 
   async function goFinish() {
     const btn = document.getElementById('finishBtn');
-    btn.disabled = true; btn.textContent = 'Übertrage Daten …';
+    btn.disabled = true; btn.textContent = t('transferring');
     await Outbox.flush();
     const p = await Outbox.pending(VID);
-    btn.disabled = false; btn.textContent = 'Zum Abschluss →';
+    btn.disabled = false; btn.textContent = t('to_finish');
     if (!p.total && SERVER) { location.href = `${BASE}/e/${VID}/abschluss`; return; }  // online: Zusammenfassung vom Server
     if (![1, 2, 3, 4].every(validate)) return;
     openOfflineFinish(p);
   }
 
   // ------------------------------------------------------------ Abschluss & Ende ohne Verbindung
-  const fmtTime = (ms) => new Date(ms).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  const fmtTime = (ms) => new Date(ms).toLocaleTimeString(LOC, { hour: '2-digit', minute: '2-digit' });
 
   function openOfflineFinish(p) {
     const dlg = document.getElementById('offlineDlg');
@@ -349,14 +352,14 @@
       .reduce((a, l) => a + l.length, 0);
     const minutes = S.materials.reduce((a, m) => a + (m.repair_minutes || 0), 0);
     dlg.querySelector('#offlineWhy').textContent = p.total
-      ? `${p.total} Änderung(en)${p.photos ? `, davon ${p.photos} Foto(s),` : ''} sind noch nicht beim Server ${Outbox.isOnline() ? '(Übertragung läuft)' : '(keine Verbindung)'}. Du kannst trotzdem abschließen – alles wird automatisch nachgeliefert.`
-      : 'Der Server ist gerade nicht erreichbar. Du kannst trotzdem abschließen – alles wird automatisch nachgeliefert.';
+      ? t('offline_why', { changes: changesText(p), state: t(Outbox.isOnline() ? 'state_sending' : 'state_offline') })
+      : t('offline_why_none');
     dlg.querySelector('#offlineSum').replaceChildren(...[
-      `Aufgaben: ${tasks.filter((t) => t.status === 'done').length} erledigt, ${tasks.filter((t) => t.status === 'not_done').length} nicht erledigt`,
-      `Winterdienst: ${S.winter.length ? S.winter.length + ' Einsatz/Einsätze' : 'kein Einsatz'}`,
-      `Zählerstände: ${S.readings.length || 'keine'}`,
-      `Material & Kleinreparaturen: ${S.materials.length ? `${S.materials.length} Position(en), ${minutes} Min.` : 'nichts angefallen'}`,
-      `Fotos: ${photos}`,
+      t('sum_tasks', { done: tasks.filter((x) => x.status === 'done').length, not_done: tasks.filter((x) => x.status === 'not_done').length }),
+      S.winter.length ? t('sum_winter', { n: S.winter.length }) : t('sum_winter_none'),
+      S.readings.length ? t('sum_readings', { n: S.readings.length }) : t('sum_readings_none'),
+      S.materials.length ? t('sum_material', { n: S.materials.length, min: minutes }) : t('sum_material_none'),
+      t('sum_photos', { n: photos }),
     ].map((t) => h('li', {}, t)));
     const truth = dlg.querySelector('.truth'), ok = dlg.querySelector('.ok');
     truth.checked = false; ok.disabled = true;
@@ -374,7 +377,7 @@
   }
 
   async function endOffline() {
-    if (!confirm('Einsatz jetzt beenden? Damit stoppt die Zeitmessung.')) return;
+    if (!confirm(t('end_q'))) return;
     S.ended_at = Date.now();
     await saveSnapshot(true);
     await send('POST', '/end', {}, 'end');
@@ -392,22 +395,21 @@
       const p = await Outbox.pending(VID);
       const card = h('div', { class: 'card', style: 'text-align:center' },
         h('div', { class: 'big-ok' }, p.total ? '⏳' : '✅'),
-        h('h1', {}, 'Abschluss vorgemerkt'),
-        h('p', { class: 'muted' }, `Wahrheitsbestätigung um ${fmtTime(S.finalize_at)} Uhr. Änderungen sind nicht mehr möglich.`),
+        h('h1', {}, t('finalize_marked')),
+        h('p', { class: 'muted' }, t('truth_at', { time: fmtTime(S.finalize_at) })),
         p.total
-          ? h('div', { class: 'notice warn small' }, `⏳ ${p.total} Übertragung(en)${p.photos ? `, davon ${p.photos} Foto(s)` : ''} `
-              + (Outbox.isOnline() ? 'werden gerade übertragen …' : 'warten auf Verbindung.')
-              + ' Danach wird das Protokoll automatisch erstellt und in der Nextcloud abgelegt. Die App darf dafür geschlossen werden'
-              + ('SyncManager' in window ? '.' : ', muss aber mit Netz noch einmal geöffnet werden.'))
-          : h('div', { class: 'notice small' }, '✓ Alles übertragen – das Protokoll wird erstellt.'));
+          ? h('div', { class: 'notice warn small' }, '⏳ ' + (p.photos ? t('transfers_photos', { n: p.total, p: p.photos }) : t('transfers', { n: p.total }))
+              + ' ' + t(Outbox.isOnline() ? 'locked_sending' : 'locked_waiting')
+              + ' ' + t('SyncManager' in window ? 'locked_then' : 'locked_then_nosync'))
+          : h('div', { class: 'notice small' }, t('all_sent_protocol')));
       if (!S.ended_at) {
-        card.append(h('button', { type: 'button', class: 'btn primary block', onclick: endOffline }, '■ Einsatz beenden / Abschließen'),
-          h('p', { class: 'small muted' }, 'Erst dieser Klick stoppt die Zeitmessung (Uhrzeit des Handys).'));
+        card.append(h('button', { type: 'button', class: 'btn primary block', onclick: endOffline }, t('end_btn')),
+          h('p', { class: 'small muted' }, t('end_hint_offline')));
       } else {
         const mins = Math.round((S.ended_at - (S.started_at || S.ended_at)) / 6e4);
-        card.append(h('p', { class: 'notice' }, `Einsatz beendet um ${fmtTime(S.ended_at)} Uhr` + (S.started_at ? ` (Dauer ${mins} Min.)` : '') + '.'));
+        card.append(h('p', { class: 'notice' }, S.started_at ? t('ended_at_dur', { time: fmtTime(S.ended_at), min: mins }) : t('ended_at', { time: fmtTime(S.ended_at) })));
       }
-      card.append(h('a', { class: 'btn block', href: `${BASE}/`, style: 'margin-top:8px' }, 'Zur Übersicht'));
+      card.append(h('a', { class: 'btn block', href: `${BASE}/`, style: 'margin-top:8px' }, t('overview')));
       box.replaceChildren(card);
     } finally { lockedRendering = false; }
   }
@@ -419,9 +421,9 @@
     const p = await Outbox.pending(VID);
     const errs = Outbox.errors.filter((e) => e.it.visit === VID);
     el.className = 'sync' + (errs.length ? ' err' : p.total ? ' pending' : '');
-    if (errs.length) el.textContent = `⚠ ${errs.length} Übertragung(en) abgelehnt: ${errs[errs.length - 1].msg}`;
-    else if (p.total) el.textContent = `⏳ ${p.total} Änderung(en)${p.photos ? `, davon ${p.photos} Foto(s)` : ''} warten ${Outbox.isOnline() ? 'auf Übertragung …' : 'auf Verbindung (offline gespeichert)'}`;
-    else el.textContent = '✓ Alles übertragen';
+    if (errs.length) el.textContent = t('sync_rejected', { n: errs.length, msg: errs[errs.length - 1].msg });
+    else if (p.total) el.textContent = t(Outbox.isOnline() ? 'sync_pending' : 'sync_pending_offline', { changes: changesText(p) });
+    else el.textContent = t('all_sent');
   }
   function markSent(item) {
     if (item.kind === 'photo') {
@@ -443,14 +445,14 @@
       // Protokoll erstellt bzw. Ende angekommen → Server-Seite zeigt den endgültigen Stand
       if ((it.kind === 'finalize' && !S.ended_at) || it.kind === 'end') { location.href = `${BASE}/e/${VID}/fertig`; return; }
     }
-    if (type === 'error' && it.kind === 'start') alert(`Der offline gestartete Einsatz wurde vom Server abgelehnt: ${detail.msg}`);
+    if (type === 'error' && it.kind === 'start') alert(t('start_rejected', { msg: detail.msg }));
     if (type === 'error' && it.kind === 'finalize') {
       S.finalize_at = null; S.ended_at = null; saveSnapshot(true);
-      alert(`Der Abschluss wurde vom Server abgelehnt: ${detail.msg}\nBitte prüfen und erneut abschließen.`);
+      alert(t('finalize_rejected', { msg: detail.msg }));
       document.getElementById('lockedView').hidden = true; document.getElementById('work').hidden = false;
       show(current);
     } else if (type === 'error' && detail.status === 409 && it.kind !== 'end') {
-      alert('Dieser Einsatz ist bereits abgeschlossen.'); location.href = `${BASE}/e/${VID}/fertig`; return;
+      alert(t('already_done')); location.href = `${BASE}/e/${VID}/fertig`; return;
     }
     renderSync();
   });
@@ -459,10 +461,10 @@
   function renderHero() {
     const hero = document.getElementById('hero');
     const p = S.property || {};
-    hero.querySelector('.pname').textContent = p.name || 'Einsatz';
-    if (S.started_at) hero.querySelector('.pmeta').textContent = `Einsatz seit ${fmtTime(S.started_at)} Uhr · ${S.staff_name || ''}`;
+    hero.querySelector('.pname').textContent = p.name || t('visit');
+    if (S.started_at) hero.querySelector('.pmeta').textContent = t('since', { time: fmtTime(S.started_at), name: S.staff_name || '' });
     if (p.title_url && !hero.querySelector('img')) hero.prepend(h('img', { src: p.title_url, alt: '', style: 'max-height:140px' }));
-    if (S.offline_start && !SERVER) hero.querySelector('.cap').append(' ', h('span', { class: 'offline-badge' }, 'offline gestartet'));
+    if (S.offline_start && !SERVER) hero.querySelector('.cap').append(' ', h('span', { class: 'offline-badge' }, t('offline_started')));
   }
 
   async function init() {
@@ -492,7 +494,7 @@
     [1, 2, 3, 4].forEach((n) => { if (n !== current) { const p = document.getElementById(`tab${n}`); p.replaceChildren(); } });
     if (rejected) {
       document.getElementById('sync').insertAdjacentElement('beforebegin', h('div', { class: 'notice warn' },
-        'Der ohne Verbindung vorgemerkte Abschluss wurde vom Server nicht angenommen. Bitte die Angaben prüfen und erneut abschließen.'));
+        t('finalize_not_accepted')));
     }
     if (S.finalize_at) renderLocked(); else show(current);
     saveSnapshot();

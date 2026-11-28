@@ -2,5 +2,5 @@
 {% block content %}
 <h1>{{ title }}</h1>
 <pre class="msg">{{ text }}</pre>
-<a class="btn" href="{{ B }}{{ back or '/' }}">Zurück</a>
+<a class="btn" href="{{ B }}{{ back or '/' }}">{{ t('common.back') }}</a>
 {% endblock %}

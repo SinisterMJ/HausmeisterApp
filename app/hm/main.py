@@ -20,7 +20,7 @@ from fastapi.responses import (FileResponse, HTMLResponse, JSONResponse, Redirec
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import func, select
 
-from . import config, nextcloud, photos, services, util
+from . import config, i18n, nextcloud, photos, services, util
 from .mailer import send_mail
 from .models import (AuditLog, MailLog, MaterialEntry, Message, Meter, MeterReading, Photo, Property,
                      SessionLocal, Segment, Staff, Task, TaskResult, Visit, WinterEntry, init_db, utcnow)
@@ -61,7 +61,19 @@ def _redir(path: str, status_code: int = 303) -> RedirectResponse:
 
 def render(name: str, request: Request, status_code: int = 200, **ctx) -> HTMLResponse:
     ctx.setdefault("staff_name", request.cookies.get("hm_staff_name", ""))
+    # Admin bleibt deutsch; die MitarbeiterInnen-Oberfläche folgt Cookie bzw. Browsersprache
+    admin = name.startswith("admin/") or ctx.get("admin", False)
+    ctx = {**i18n.context("de" if admin else i18n.request_lang(request)), "admin": admin, **ctx}
     return HTMLResponse(env.get_template(name).render(request=request, **ctx), status_code=status_code)
+
+
+def lang_of(request: Request) -> str:
+    return i18n.request_lang(request)
+
+
+def err(request: Request, status: int, key: str) -> HTTPException:
+    """Fehlermeldung für die MitarbeiterInnen-Oberfläche in deren Sprache."""
+    return HTTPException(status, i18n.text(lang_of(request), f"err.{key}"))
 
 
 # ---------------------------------------------------------------- Zugangsschutz (optional)
@@ -224,7 +236,7 @@ def logout():
 def property_page(pid: int, request: Request, db=Depends(get_db)):
     p = db.get(Property, pid)
     if not p:
-        raise HTTPException(404, "Liegenschaft nicht gefunden")
+        raise err(request, 404, "property_not_found")
     staff = current_staff(request, db)
     if not staff:
         staff_list = db.scalars(select(Staff).where(Staff.active).order_by(Staff.name)).all()
@@ -235,10 +247,10 @@ def property_page(pid: int, request: Request, db=Depends(get_db)):
     due = services.compute_due(db, p)
     tasks = {t.id: t for t in p.tasks}
     preview = [(tasks[d.task_id], d) for d in due]
-    offline = services.offline_template(db, p)
+    offline = services.offline_template(db, p, lang_of(request))
     offline["staff"] = {"id": staff.id, "name": staff.name}
     return render("property.html", request, p=p, staff=staff, open_visit=open_visit, preview=preview,
-                  free_text=util.free_text(p), kw=util.today_local().isocalendar().week,
+                  free_text=util.free_text(p, lang_of(request)), kw=util.today_local().isocalendar().week,
                   offline_json=json.dumps(offline, ensure_ascii=False).replace("</", "<\\/"))
 
 
@@ -261,19 +273,19 @@ UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]
 async def api_start_visit(pid: int, vid: str, request: Request, db=Depends(get_db)):
     """Offline gestarteter Einsatz (Outbox): ID, Startzeit und Aufgabenliste kommen vom Gerät."""
     if not UUID_RE.match(vid):
-        raise HTTPException(400, "Ungültige Einsatz-ID")
+        raise err(request, 400, "invalid_visit_id")
     existing = db.get(Visit, vid)
     if existing:
         if existing.property_id != pid:
-            raise HTTPException(400, "Einsatz-ID gehört zu einer anderen Liegenschaft")
+            raise err(request, 400, "visit_other_property")
         return {"ok": True, "duplicate": True}
     p = db.get(Property, pid)
     if not p:
-        raise HTTPException(400, "Liegenschaft unbekannt")
+        raise err(request, 400, "property_unknown")
     b = await request.json()
     staff = current_staff(request, db) or db.get(Staff, int(b.get("staff_id") or 0))
     if not staff:
-        raise HTTPException(400, "MitarbeiterIn unbekannt")
+        raise err(request, 400, "staff_unknown")
     ct = ctime(request)
     started = services.plausible_client_time(util.parse_client_time(str(b.get("started_at") or "")) or ct)
     services.start_visit(db, p, staff.id, staff.name, visit_id=vid, started_at=started,
@@ -288,58 +300,61 @@ def offline_visit_shell(request: Request):
     return render("visit.html", request, v=None, p=None, state_json="null")
 
 
-def get_visit(db, vid: str) -> Visit:
+def get_visit(db, vid: str, request: Request | None = None) -> Visit:
     v = db.get(Visit, vid)
     if not v:
-        raise HTTPException(404, "Einsatz nicht gefunden")
+        raise err(request, 404, "visit_not_found") if request else HTTPException(404, "Einsatz nicht gefunden")
     return v
 
 
 @app.get("/e/{vid}", response_class=HTMLResponse)
 def visit_page(vid: str, request: Request, db=Depends(get_db)):
-    v = get_visit(db, vid)
+    v = get_visit(db, vid, request)
     if v.status in ("locked", "done"):
         return _redir(f"/e/{vid}/fertig")
     if v.status == "aborted":
-        return render("message.html", request, title="Einsatz abgebrochen",
-                      text="Dieser Einsatz wurde im Admin-Bereich abgebrochen.")
-    state = services.visit_state(db, v)
+        lang = lang_of(request)
+        return render("message.html", request, title=i18n.text(lang, "msg.aborted_title"),
+                      text=i18n.text(lang, "msg.aborted_text"))
+    state = services.visit_state(db, v, lang_of(request))
     return render("visit.html", request, v=v, p=v.property, state_json=json.dumps(state, ensure_ascii=False).replace("</", "<\\/"))
 
 
 @app.get("/api/e/{vid}/state")
-def visit_state(vid: str, db=Depends(get_db)):
-    return services.visit_state(db, get_visit(db, vid))
+def visit_state(vid: str, request: Request, db=Depends(get_db)):
+    return services.visit_state(db, get_visit(db, vid, request), lang_of(request))
 
 
 @app.get("/e/{vid}/abschluss", response_class=HTMLResponse)
 def summary_page(vid: str, request: Request, db=Depends(get_db)):
-    v = get_visit(db, vid)
+    v = get_visit(db, vid, request)
     if v.status != "open":
         return _redir(f"/e/{vid}/fertig")
     s = services.summary(db, v)
-    return render("summary.html", request, **s, problems=services.blockers(db, v, s),
+    lang = lang_of(request)
+    return render("summary.html", request, **s, problems=services.blockers(db, v, s, lang),
+                  free_text=util.free_text(v.property, lang),
                   tab_at=[getattr(v, f"tab{i}_at") for i in range(1, 5)])
 
 
 @app.post("/api/e/{vid}/finalize")
 async def finalize(vid: str, request: Request, db=Depends(get_db)):
-    v = get_visit(db, vid)
+    v = get_visit(db, vid, request)
     body = await request.json()
     if not body.get("truth"):
-        return JSONResponse({"ok": False, "problems": ["Bitte die Wahrheitsbestätigung anhaken"]}, 400)
-    res = services.finalize(db, v, ctime(request), offline=bool(body.get("offline")))
+        return JSONResponse({"ok": False, "problems": [i18n.text(lang_of(request), "err.truth")]}, 400)
+    res = services.finalize(db, v, ctime(request), offline=bool(body.get("offline")), lang=lang_of(request))
     return JSONResponse(res, 200 if res.get("ok") else 400)
 
 
 @app.post("/api/e/{vid}/end")
 def api_end_visit(vid: str, request: Request, db=Depends(get_db)):
     """Einsatz beenden über die Outbox – die Endzeit ist die (plausible) Gerätezeit des Klicks."""
-    v = get_visit(db, vid)
+    v = get_visit(db, vid, request)
     if v.status == "done":
         return {"ok": True, "already": True}
     if v.status != "locked":
-        raise HTTPException(409, "Einsatz hat noch kein Protokoll und kann nicht beendet werden")
+        raise err(request, 409, "no_protocol")
     ct = ctime(request)
     services.end_visit(db, v, services.plausible_client_time(ct, not_before=v.started_at), ct)
     return {"ok": True}
@@ -347,7 +362,7 @@ def api_end_visit(vid: str, request: Request, db=Depends(get_db)):
 
 @app.get("/e/{vid}/fertig", response_class=HTMLResponse)
 def done_page(vid: str, request: Request, db=Depends(get_db)):
-    v = get_visit(db, vid)
+    v = get_visit(db, vid, request)
     if v.status == "open":
         return _redir(f"/e/{vid}")
     return render("done.html", request, v=v, p=v.property)
@@ -378,10 +393,10 @@ def title_image(pid: int, db=Depends(get_db)):
 
 # ---------------------------------------------------------------- Einsatz-API (idempotent, Outbox-tauglich)
 
-def open_visit(db, vid: str) -> Visit:
-    v = get_visit(db, vid)
+def open_visit(db, vid: str, request: Request) -> Visit:
+    v = get_visit(db, vid, request)
     if v.status != "open":
-        raise HTTPException(409, "Einsatz ist abgeschlossen und gesperrt")
+        raise err(request, 409, "locked")
     return v
 
 
@@ -391,11 +406,11 @@ def ctime(request: Request) -> datetime | None:
 
 @app.put("/api/e/{vid}/task/{tid}")
 async def api_task(vid: str, tid: int, request: Request, db=Depends(get_db)):
-    v = open_visit(db, vid)
+    v = open_visit(db, vid, request)
     b = await request.json()
     snap = {s["task_id"]: s for s in json.loads(v.due_snapshot)}
     if tid not in snap:
-        raise HTTPException(400, "Aufgabe gehört nicht zu diesem Einsatz")
+        raise err(request, 400, "task_not_in_visit")
     status = b.get("status")
     r = db.scalar(select(TaskResult).where(TaskResult.visit_id == vid, TaskResult.task_id == tid))
     if status not in ("done", "not_done"):
@@ -404,7 +419,7 @@ async def api_task(vid: str, tid: int, request: Request, db=Depends(get_db)):
         services.audit(db, v, "aufgabe_zurueckgesetzt", f"task={tid}", ctime(request), commit=True)
         return {"ok": True}
     if status == "not_done" and not (b.get("reason") or "").strip():
-        raise HTTPException(400, "Begründung fehlt")
+        raise err(request, 400, "reason_missing")
     if not r:
         r = TaskResult(visit_id=vid, task_id=tid, occurrence=date.fromisoformat(snap[tid]["occurrence"]),
                        carried_over=snap[tid]["carried_over"], status=status)
@@ -430,7 +445,7 @@ async def _upsert(db, model, vid: str, eid: str, request: Request, fields: dict)
 
 @app.put("/api/e/{vid}/winter/{eid}")
 async def api_winter(vid: str, eid: str, request: Request, db=Depends(get_db)):
-    v = open_visit(db, vid)
+    v = open_visit(db, vid, request)
     b = await request.json()
     acts = [a for a in b.get("activities", []) if a in services.WINTER_ACTIVITIES]
     await _upsert(db, WinterEntry, vid, eid, request, {"activities": " | ".join(acts), "note": b.get("note", "")})
@@ -440,11 +455,11 @@ async def api_winter(vid: str, eid: str, request: Request, db=Depends(get_db)):
 
 @app.put("/api/e/{vid}/reading/{eid}")
 async def api_reading(vid: str, eid: str, request: Request, db=Depends(get_db)):
-    v = open_visit(db, vid)
+    v = open_visit(db, vid, request)
     b = await request.json()
     meter = db.get(Meter, int(b.get("meter_id") or 0))
     if not meter or meter.property_id != v.property_id:
-        raise HTTPException(400, "Zähler unbekannt")
+        raise err(request, 400, "meter_unknown")
     await _upsert(db, MeterReading, vid, eid, request, {"meter_id": meter.id, "value": str(b.get("value", ""))[:50]})
     services.audit(db, v, "zaehlerstand", f"{meter.name}: {b.get('value', '')}", ctime(request), commit=True)
     return {"ok": True}
@@ -452,7 +467,7 @@ async def api_reading(vid: str, eid: str, request: Request, db=Depends(get_db)):
 
 @app.put("/api/e/{vid}/meter-comment")
 async def api_meter_comment(vid: str, request: Request, db=Depends(get_db)):
-    v = open_visit(db, vid)
+    v = open_visit(db, vid, request)
     v.meter_comment = (await request.json()).get("text", "")
     services.audit(db, v, "zaehler_kommentar", v.meter_comment[:200], ctime(request), commit=True)
     return {"ok": True}
@@ -460,12 +475,12 @@ async def api_meter_comment(vid: str, request: Request, db=Depends(get_db)):
 
 @app.put("/api/e/{vid}/material/{eid}")
 async def api_material(vid: str, eid: str, request: Request, db=Depends(get_db)):
-    v = open_visit(db, vid)
+    v = open_visit(db, vid, request)
     b = await request.json()
     try:
         minutes = max(0, int(b.get("repair_minutes") or 0))
     except ValueError:
-        raise HTTPException(400, "Minuten ungültig") from None
+        raise err(request, 400, "minutes_invalid") from None
     await _upsert(db, MaterialEntry, vid, eid, request, {
         "material": b.get("material", "")[:200], "quantity": b.get("quantity", "")[:100],
         "repair_minutes": minutes, "repair_description": b.get("repair_description", "")})
@@ -478,7 +493,7 @@ ENTRY_MODELS = {"winter": WinterEntry, "reading": MeterReading, "material": Mate
 
 @app.delete("/api/e/{vid}/{kind}/{eid}")
 def api_delete_entry(vid: str, kind: str, eid: str, request: Request, db=Depends(get_db)):
-    v = open_visit(db, vid)
+    v = open_visit(db, vid, request)
     model = ENTRY_MODELS.get(kind)
     if not model:
         raise HTTPException(404)
@@ -495,10 +510,10 @@ def api_delete_entry(vid: str, kind: str, eid: str, request: Request, db=Depends
 
 @app.put("/api/e/{vid}/message/{mid}")
 async def api_message(vid: str, mid: str, request: Request, db=Depends(get_db)):
-    v = open_visit(db, vid)
+    v = open_visit(db, vid, request)
     text = ((await request.json()).get("text") or "").strip()
     if not text:
-        raise HTTPException(400, "Leerer Kommentar")
+        raise err(request, 400, "empty_comment")
     if db.get(Message, mid):
         return {"ok": True, "duplicate": True}  # Outbox-Wiederholung → nicht doppelt mailen
     m = Message(id=mid, visit_id=vid, text=text, client_time=ctime(request))
@@ -514,19 +529,19 @@ async def api_message(vid: str, mid: str, request: Request, db=Depends(get_db)):
 
 @app.put("/api/e/{vid}/photo/{phid}")
 async def api_photo(vid: str, phid: str, request: Request, tab: int, ref: str, db=Depends(get_db)):
-    v = open_visit(db, vid)
+    v = open_visit(db, vid, request)
     if db.get(Photo, phid):
         return {"ok": True, "duplicate": True}
     data = await request.body()
     if not data or len(data) > config.PHOTO_MAX_BYTES:
-        raise HTTPException(413, "Foto fehlt oder ist zu groß")
+        raise err(request, 413, "photo_size")
     client_sha = request.headers.get("x-sha256", "")
     if client_sha and client_sha != photos.sha256(data):
-        raise HTTPException(422, "Prüfsumme stimmt nicht – Übertragung beschädigt")
+        raise err(request, 422, "photo_checksum")
     try:
         fname, sha, w, h = photos.store(vid, phid, data)
     except Exception:  # noqa: BLE001
-        raise HTTPException(415, "Kein gültiges Bild") from None
+        raise err(request, 415, "photo_invalid") from None
     db.add(Photo(id=phid, visit_id=vid, tab=tab, ref=ref[:60], filename=fname, sha256=sha, size=len(data),
                  width=w, height=h, taken_at=ctime(request)))
     services.audit(db, v, "foto", f"tab={tab} ref={ref} sha256={sha[:16]}", ctime(request), commit=True)
@@ -535,7 +550,7 @@ async def api_photo(vid: str, phid: str, request: Request, tab: int, ref: str, d
 
 @app.delete("/api/e/{vid}/photo/{phid}")
 def api_photo_delete(vid: str, phid: str, request: Request, db=Depends(get_db)):
-    v = open_visit(db, vid)
+    v = open_visit(db, vid, request)
     ph = db.get(Photo, phid)
     if ph and ph.visit_id == vid:
         photos.delete(vid, phid)
@@ -547,7 +562,7 @@ def api_photo_delete(vid: str, phid: str, request: Request, db=Depends(get_db)):
 
 @app.put("/api/e/{vid}/confirm/{tab}")
 def api_confirm(vid: str, tab: int, request: Request, db=Depends(get_db)):
-    v = open_visit(db, vid)
+    v = open_visit(db, vid, request)
     if tab not in (1, 2, 3, 4):
         raise HTTPException(400)
     if not getattr(v, f"tab{tab}_at"):
@@ -588,7 +603,7 @@ def admin_staff_toggle(sid: int, db=Depends(get_db)):
 
 @app.post("/admin/nextcloud-test")
 def admin_nextcloud_test(request: Request):
-    return render("message.html", request, title="Nextcloud-Test",
+    return render("message.html", request, admin=True, title="Nextcloud-Test",
                   text=f"{config.NEXTCLOUD_URL or '–'} · Benutzer {config.NEXTCLOUD_USER or '–'}\n"
                        f"→ {nextcloud.check()}\n\nAblage-Struktur: {config.NEXTCLOUD_FOLDER}/Protokolle/<Liegenschaft>/ "
                        f"und {config.NEXTCLOUD_FOLDER}/Arbeitszeiten_Liegenschaften/", back="/admin")
@@ -597,7 +612,7 @@ def admin_nextcloud_test(request: Request):
 @app.post("/admin/mail-test")
 def admin_mail_test(request: Request, db=Depends(get_db)):
     e = send_mail(db, "Testmail Hausmeister-App", "Wenn du das liest, funktioniert der Mailversand.")
-    return render("message.html", request, title="Mail-Test", text=f"Status: {e.status} {e.error}", back="/admin")
+    return render("message.html", request, admin=True, title="Mail-Test", text=f"Status: {e.status} {e.error}", back="/admin")
 
 
 @app.get("/admin/mails", response_class=HTMLResponse)

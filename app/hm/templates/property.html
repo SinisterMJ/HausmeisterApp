@@ -2,33 +2,32 @@
 {% block title %}{{ p.name }}{% endblock %}
 {% block content %}
 <div class="hero">
-  {% if p.title_image %}<img src="{{ B }}/title/{{ p.id }}" alt="Titelbild {{ p.name }}">{% endif %}
+  {% if p.title_image %}<img src="{{ B }}/title/{{ p.id }}" alt="{{ t('property.title_alt', name=p.name) }}">{% endif %}
   <div class="cap"><strong style="font-size:20px">{{ p.name }}</strong><br><span class="muted">{{ p.address }}</span></div>
 </div>
 {% if open_visit %}
-  <div class="notice">Du hast hier einen offenen Einsatz (gestartet {{ open_visit.started_at|dt }}).</div>
-  <a class="btn primary block" href="{{ B }}/e/{{ open_visit.id }}">Einsatz fortsetzen</a>
+  <div class="notice">{{ t('property.open_visit', when=open_visit.started_at|dt) }}</div>
+  <a class="btn primary block" href="{{ B }}/e/{{ open_visit.id }}">{{ t('property.continue') }}</a>
 {% else %}
   <div id="localOpen" hidden>
-    <div class="notice">Auf diesem Gerät läuft hier ein Einsatz (gestartet <span class="when"></span>).</div>
-    <a class="btn primary block" href="#">Einsatz fortsetzen</a>
+    <div class="notice">{{ t('property.local_open') }}</div>
+    <a class="btn primary block" href="#">{{ t('property.continue') }}</a>
   </div>
   <form method="post" action="{{ B }}/l/{{ p.id }}/start" id="startForm">
-    <button class="btn primary block" type="submit">▶ Einsatz starten</button>
+    <button class="btn primary block" type="submit">{{ t('js.start_btn') }}</button>
   </form>
-  <p class="small muted" id="startNote">Mit dem Start beginnt die Zeitmessung. Ohne Netz startet der Einsatz auf dem Gerät
-    und wird nachgeliefert (Startzeit = Uhrzeit des Handys).</p>
+  <p class="small muted" id="startNote">{{ t('property.start_note') }}</p>
   <p class="notice warn small" id="staleNote" hidden></p>
 {% endif %}
 <div class="card">
-  <h2>Fällig in KW {{ kw }}</h2>
-  {% for t, d in preview %}
-    <div class="small">{% if d.carried_over %}<span class="badge carry">Übertrag</span> {% endif %}
-      <strong>{{ t.title }}</strong> <span class="muted">· {{ t.segment.name if t.segment else 'Allgemein' }}</span></div>
+  <h2>{{ t('property.due_kw', kw=kw) }}</h2>
+  {% for task, d in preview %}
+    <div class="small">{% if d.carried_over %}<span class="badge carry">{{ t('common.carry') }}</span> {% endif %}
+      <strong>{{ task.title }}</strong> <span class="muted">· {{ task.segment.name if task.segment else tv('Allgemein') }}</span></div>
   {% else %}
-    <p class="muted">Keine fälligen Aufgaben.</p>
+    <p class="muted">{{ t('property.no_due') }}</p>
   {% endfor %}
-  <p class="small muted" style="margin-top:10px">Kleinreparaturen: {{ free_text }}</p>
+  <p class="small muted" style="margin-top:10px">{{ t('property.repairs', text=free_text) }}</p>
 </div>
 {% endblock %}
 {% block scripts %}
@@ -47,7 +46,7 @@
   const today = new Date(); const iso = new Date(today.getTime() - today.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
   if (T.generated_on !== iso) {
     const n = document.getElementById('staleNote');
-    n.textContent = `Offline-Stand vom ${new Date(T.generated_on).toLocaleDateString('de-DE')} – die Aufgabenliste kann veraltet sein.`;
+    n.textContent = t('stale', { date: new Date(T.generated_on).toLocaleDateString(window.HM_LOCALE) });
     n.hidden = false;
   }
 
@@ -55,14 +54,14 @@
   Outbox.allSnapshots().then((snaps) => {
     const s = snaps.find((x) => x.state && x.state.offline_start && x.state.property && x.state.property.id === PID && !x.state.ended_at);
     if (!s) return;
-    localOpen.querySelector('.when').textContent = new Date(s.state.started_at).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' });
+    localOpen.querySelector('.when').textContent = new Date(s.state.started_at).toLocaleString(window.HM_LOCALE, { dateStyle: 'short', timeStyle: 'short' });
     localOpen.querySelector('a').href = `${B}/e/${s.visit_id}`;
     localOpen.hidden = false; form.hidden = true; document.getElementById('startNote').hidden = true;
   }).catch(() => {});
 
   async function startOffline() {
     if (!(navigator.serviceWorker && navigator.serviceWorker.controller)) {
-      alert('Ohne Netz kann ein Einsatz nur in der installierten App (über HTTPS) gestartet werden. Bitte später erneut versuchen.');
+      alert(t('offline_needs_app'));
       return;
     }
     const vid = Outbox.uuid();
@@ -85,17 +84,17 @@
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const btn = form.querySelector('button'); btn.disabled = true; btn.textContent = 'Starte …';
+    const btn = form.querySelector('button'); btn.disabled = true; btn.textContent = t('starting');
     if (navigator.onLine) {
       try {   // mit Netz wie bisher: Server legt den Einsatz an
-        const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 8000);
+        const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), 8000);
         const r = await fetch(form.action, { method: 'POST', credentials: 'same-origin', signal: ctl.signal });
-        clearTimeout(t);
+        clearTimeout(timer);
         if (r.ok) { location.href = r.url; return; }
       } catch (err) { /* → offline */ }
     }
     await startOffline();
-    btn.disabled = false; btn.textContent = '▶ Einsatz starten';
+    btn.disabled = false; btn.textContent = t('start_btn');
   });
 })();
 </script>

@@ -48,6 +48,20 @@ Ohne SMTP- und Nextcloud-Daten läuft alles lokal:
 - **iPhone/iPad (Safari):** Teilen → **„Zum Home-Bildschirm“**. Die Startseite zeigt einen Hinweis dazu.
 - Voraussetzung ist **HTTPS** (siehe unten). Danach die App nur noch über das Symbol öffnen.
 
+## Sprachen (Deutsch, Englisch, Rumänisch)
+
+Die MitarbeiterInnen-Oberfläche ist mehrsprachig. Umgeschaltet wird über die Flagge oben rechts. Die Wahl wird
+im Cookie `hm_lang` gespeichert. Ohne Wahl entscheidet die Browsersprache, sonst gilt Deutsch.
+
+- Texte stehen je Sprache in `app/hm/i18n/<code>.xml`. `de.xml` ist die Referenz. Fehlt ein Text, wird der deutsche verwendet.
+- Neue Sprache: `de.xml` kopieren, im Kopf `code`, `name`, `locale` und `flag` setzen und eine Flagge als
+  `app/hm/static/flags/<flag>.svg` ablegen (auch in `ASSETS` in `sw.js` eintragen).
+- `<t key="js.…">` wird zusätzlich ans JavaScript geliefert. `<v de="…">` übersetzt gespeicherte Werte
+  (Winterdienst-Tätigkeiten, Material) nur für die Anzeige. Gespeichert wird immer der deutsche Wert.
+- **Immer deutsch:** Admin-Bereich, PDF-Protokoll, Mails und CSV (Nachweis-Dokumente).
+- Offline gespeicherte Seiten werden beim Umschalten in der neuen Sprache neu geladen. Ohne Netz ist Umschalten
+  deshalb gesperrt.
+
 ## Offline & Fotos
 
 Jede Änderung und jedes Foto geht zuerst in eine **Outbox in IndexedDB** und wird der Reihe nach
@@ -256,6 +270,7 @@ pip install playwright httpx pillow && playwright install chromium
 BASE_URL=http://127.0.0.1:8000 python tests/e2e_browser.py      # kompletter Durchlauf inkl. Offline-Phase
 BASE_URL=http://127.0.0.1:8000 python tests/api_second_visit.py # 2. Einsatz: Monatskontingent, _2.pdf, CSV
 BASE_URL=http://127.0.0.1:8000 python tests/e2e_offline_pwa.py  # Start, Abschluss und Ende komplett offline
+BASE_URL=http://127.0.0.1:8000 python tests/e2e_language.py     # Sprachen: Browsersprache, Flaggen-Umschaltung, offline
 python tests/timestamping_local_tsa.py   # Zeitstempel offline gegen lokale Test-TSA (braucht openssl, asn1crypto, httpx)
 ```
 
@@ -276,6 +291,7 @@ app/hm/services.py    Einsatz-Logik, PDF, Abschluss, CSV
 app/hm/nextcloud.py   Nextcloud-Upload (WebDAV) inkl. .tsr
 app/hm/timestamping.py RFC-3161-Zeitstempel (DigiCert), Prüfung per openssl
 app/hm/mailer.py      SMTP bzw. Mail-Log
-app/hm/static/        outbox.js (Offline-Puffer, auch im SW), visit.js (4 Reiter), sw.js, pwa.js, CSS
+app/hm/i18n.py        Mehrsprachigkeit (lädt app/hm/i18n/*.xml)
+app/hm/static/        outbox.js (Offline-Puffer, auch im SW), visit.js (4 Reiter), sw.js, pwa.js, CSS, flags/
 app/hm/templates/     Jinja-Templates inkl. pdf.html (WeasyPrint)
 ```

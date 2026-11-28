@@ -1,44 +1,42 @@
 {% extends "base.html" %}
 {% block content %}
 {% if not staff %}
-  <h1>Anmelden</h1>
+  <h1>{{ t('start.login_title') }}</h1>
   <div class="card">
-    <p class="muted">Wer bist du? (Prototyp: Auswahl statt Login – wird im Audit-Log jedem Eintrag zugeordnet.)</p>
+    <p class="muted">{{ t('start.login_hint') }}</p>
     <form method="post" action="{{ B }}/whoami">
       <input type="hidden" name="next" value="{{ next_url or '/' }}">
-      <label for="staff_id">MitarbeiterIn</label>
+      <label for="staff_id">{{ t('start.staff_label') }}</label>
       <select name="staff_id" id="staff_id" required>
         {% for s in staff_list %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
       </select>
-      <p><button class="btn primary block" type="submit">Weiter</button></p>
+      <p><button class="btn primary block" type="submit">{{ t('common.next') }}</button></p>
     </form>
-    {% if not staff_list %}<p class="notice warn">Noch keine MitarbeiterInnen angelegt – bitte im <a href="{{ B }}/admin">Admin-Bereich</a> anlegen.</p>{% endif %}
+    {% if not staff_list %}<p class="notice warn">{{ t('start.no_staff', href=B ~ '/admin') }}</p>{% endif %}
   </div>
 {% else %}
-  <h1>Hallo {{ staff.name }}</h1>
-  <p class="notice small" id="iosInstallHint" hidden>📲 Als App installieren: unten auf <strong>Teilen</strong> tippen →
-    <strong>„Zum Home-Bildschirm“</strong>. Danach die App nur noch über das Symbol öffnen – dann klappt auch das Arbeiten ohne Netz.</p>
-  <p class="notice warn small" id="insecureHint" hidden>Diese Adresse ist nicht verschlüsselt (kein HTTPS). Installieren und
-    Offline-Neuladen funktionieren nur über HTTPS.</p>
+  <h1>{{ t('start.hello', name=staff.name) }}</h1>
+  <p class="notice small" id="iosInstallHint" hidden>{{ t('start.ios_hint') }}</p>
+  <p class="notice warn small" id="insecureHint" hidden>{{ t('start.insecure') }}</p>
   <div class="card" id="localVisits" hidden>
-    <h2>Auf diesem Gerät gespeichert</h2>
+    <h2>{{ t('start.local_visits') }}</h2>
     <div class="list"></div>
   </div>
   {% if open_visits %}
   <div class="card">
-    <h2>Offene Einsätze</h2>
+    <h2>{{ t('start.open_visits') }}</h2>
     <div class="list">
     {% for v in open_visits %}
       <a class="item" href="{{ B }}/e/{{ v.id }}" data-precache data-visit="{{ v.id }}">
-        <div><strong>{{ v.property.name }}</strong><br><span class="small muted">gestartet {{ v.started_at|dt }}
-        {% if v.status == 'locked' %}· Protokoll erstellt, noch nicht beendet{% endif %}</span></div>
+        <div><strong>{{ v.property.name }}</strong><br><span class="small muted">{{ t('js.started', when=v.started_at|dt) }}
+        {% if v.status == 'locked' %}· {{ t('start.locked_note') }}{% endif %}</span></div>
       </a>
     {% endfor %}
     </div>
   </div>
   {% endif %}
-  <h2>Liegenschaften</h2>
-  <p class="small muted">Oder QR-Code am Objekt scannen.</p>
+  <h2>{{ t('start.properties') }}</h2>
+  <p class="small muted">{{ t('start.or_qr') }}</p>
   <div class="card list" style="padding:0">
     {% for p in props %}
     <a class="item" href="{{ B }}/l/{{ p.id }}" data-precache>
@@ -46,10 +44,10 @@
       <div><strong>{{ p.name }}</strong><br><span class="small muted">{{ p.address }}</span></div>
     </a>
     {% else %}
-    <p style="padding:12px" class="muted">Noch keine Liegenschaften. <a href="{{ B }}/admin">Admin-Bereich</a></p>
+    <p style="padding:12px" class="muted">{{ t('start.no_props') }} <a href="{{ B }}/admin">{{ t('common.admin') }}</a></p>
     {% endfor %}
   </div>
-  <p class="small"><a href="{{ B }}/admin">Admin-Bereich</a></p>
+  <p class="small"><a href="{{ B }}/admin">{{ t('common.admin') }}</a></p>
 {% endif %}
 {% endblock %}
 {% block scripts %}
@@ -75,14 +73,14 @@
         if (Date.now() - sn.saved_at > 14 * 864e5) Outbox.dropSnapshot(sn.visit_id);  // aufräumen
         continue;
       }
-      const when = new Date(st.started_at || sn.saved_at).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' });
+      const when = new Date(st.started_at || sn.saved_at).toLocaleString(window.HM_LOCALE, { dateStyle: 'short', timeStyle: 'short' });
       const a = document.createElement('a');
       a.className = 'item'; a.href = `${B}/e/${sn.visit_id}${st.ended_at ? '/fertig' : ''}`;
       const div = document.createElement('div');
-      const strong = document.createElement('strong'); strong.textContent = (st.property && st.property.name) || 'Einsatz';
+      const strong = document.createElement('strong'); strong.textContent = (st.property && st.property.name) || t('visit');
       const small = document.createElement('span'); small.className = 'small muted';
-      small.textContent = `gestartet ${when}` + (st.ended_at ? ' · beendet' : st.finalize_at ? ' · Abschluss vorgemerkt' : '')
-        + (p.total ? ` · ⏳ ${p.total} Änderung(en) warten auf Übertragung` : '');
+      small.textContent = t('started', { when }) + (st.ended_at ? ' · ' + t('st_ended') : st.finalize_at ? ' · ' + t('st_finalize') : '')
+        + (p.total ? ' · ' + t('waiting_changes', { n: p.total }) : '');
       div.append(strong, document.createElement('br'), small);
       a.append(div); items.push(a);
     }

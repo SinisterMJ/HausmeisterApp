@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="de">
+<html lang="{{ lang }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -17,13 +17,40 @@
 <body>
 <header class="top">
   <a href="{% block home %}/{% endblock %}">🏠 {{ config.COMPANY_NAME or "Hausmeister-App" }}</a>
-  <button type="button" class="btn small install" id="installBtn" hidden>📲 App installieren</button>
-  <span class="who">{% block who %}{% if staff_name %}{{ staff_name }} · <a href="{{ B }}/logout">wechseln</a>{% endif %}{% endblock %}</span>
+  <button type="button" class="btn small install" id="installBtn" hidden>{{ t('common.install') }}</button>
+  <span class="hdr-r">
+    <span class="who">{% block who %}{% if staff_name %}{{ staff_name }} · <a href="{{ B }}/logout">{{ t('common.switch') }}</a>{% endif %}{% endblock %}</span>
+    {% if not admin %}
+    <details class="lang" id="langMenu">
+      <summary title="{{ t('common.language') }}" aria-label="{{ t('common.language') }}: {{ L.name }}"><img src="{{ B }}/static/flags/{{ L.flag }}.svg" alt="{{ L.name }}" width="28" height="20"></summary>
+      <div class="menu" role="menu">
+        {% for l in LANGS %}<button type="button" role="menuitemradio" aria-checked="{{ 'true' if l.code == lang else 'false' }}" data-lang="{{ l.code }}"{% if l.code == lang %} class="on"{% endif %}><img src="{{ B }}/static/flags/{{ l.flag }}.svg" alt="" width="24" height="16"> {{ l.name }}</button>{% endfor %}
+      </div>
+    </details>
+    {% endif %}
+  </span>
 </header>
 <main class="{% block mainclass %}{% endblock %}">
 {% block content %}{% endblock %}
 </main>
-<script>window.HM_BASE = {{ B|tojson }};</script>
+<script>
+window.HM_BASE = {{ B|tojson }};
+window.HM_I18N = {{ i18n_js|tojson }};
+window.HM_LOCALE = window.HM_I18N.locale;
+/* t('key', {platzhalter}) für Texte aus i18n/<sprache>.xml (Schlüssel ohne „js.“); tv() für gespeicherte Werte */
+window.t = function (key, vars) {
+  const s = window.HM_I18N.t[key];
+  if (s === undefined) return key;
+  return vars ? s.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m)) : s;
+};
+window.tv = function (value) {
+  if (!value) return value || '';
+  const v = window.HM_I18N.v;
+  if (value in v) return v[value];
+  if (value.startsWith('Sonstiges: ')) return (v['Sonstiges'] || 'Sonstiges') + ': ' + value.slice(11);
+  return value;
+};
+</script>
 <script src="{{ B }}/static/pwa.js"></script>
 {% block scripts %}{% endblock %}
 </body>

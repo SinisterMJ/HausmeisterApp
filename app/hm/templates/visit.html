@@ -1,24 +1,24 @@
 {% extends "base.html" %}
-{% block title %}Einsatz{% if p %} {{ p.name }}{% endif %}{% endblock %}
+{% block title %}{{ t('js.visit') }}{% if p %} {{ p.name }}{% endif %}{% endblock %}
 {% block content %}
 <div class="hero" id="hero">
-  {% if p and p.title_image %}<img src="{{ B }}/title/{{ p.id }}" alt="Titelbild {{ p.name }}" style="max-height:140px">{% endif %}
-  <div class="cap"><strong class="pname">{% if p %}{{ p.name }}{% endif %}</strong> · <span class="muted small pmeta">{% if v %}Einsatz seit {{ v.started_at|time }} Uhr · {{ v.staff_name }}{% endif %}</span>
+  {% if p and p.title_image %}<img src="{{ B }}/title/{{ p.id }}" alt="{{ t('property.title_alt', name=p.name) }}" style="max-height:140px">{% endif %}
+  <div class="cap"><strong class="pname">{% if p %}{{ p.name }}{% endif %}</strong> · <span class="muted small pmeta">{% if v %}{{ t('js.since', time=v.started_at|time, name=v.staff_name) }}{% endif %}</span>
     <br><span class="small muted" id="progress"></span></div>
 </div>
 <div id="missing" class="card" hidden>
-  <h2>Einsatz nicht gefunden</h2>
-  <p>Dieser Einsatz ist auf diesem Gerät nicht gespeichert und der Server ist gerade nicht erreichbar.</p>
-  <a class="btn block" href="{{ B }}/">Zur Übersicht</a>
+  <h2>{{ t('visit.not_found_title') }}</h2>
+  <p>{{ t('visit.not_found_text') }}</p>
+  <a class="btn block" href="{{ B }}/">{{ t('js.overview') }}</a>
 </div>
 <div id="lockedView" hidden></div>
 <div id="work">
-<p class="notice small" id="installHint" hidden>Tipp: Für zuverlässiges Offline-Arbeiten die App über das Browser-Menü „Zum Startbildschirm hinzufügen“ installieren und nur dort arbeiten.</p>
-<nav class="tabs" aria-label="Reiter">
-  <button type="button" data-tab="1"><span class="n">1/4</span>Aufgaben</button>
-  <button type="button" data-tab="2"><span class="n">2/4</span>Winter&shy;dienst</button>
-  <button type="button" data-tab="3"><span class="n">3/4</span>Zähler</button>
-  <button type="button" data-tab="4"><span class="n">4/4</span>Material</button>
+<p class="notice small" id="installHint" hidden>{{ t('visit.install_hint') }}</p>
+<nav class="tabs" aria-label="{{ t('visit.tabs_label') }}">
+  <button type="button" data-tab="1"><span class="n">1/4</span>{{ t('visit.tab1') }}</button>
+  <button type="button" data-tab="2"><span class="n">2/4</span>{{ t('visit.tab2') }}</button>
+  <button type="button" data-tab="3"><span class="n">3/4</span>{{ t('visit.tab3') }}</button>
+  <button type="button" data-tab="4"><span class="n">4/4</span>{{ t('visit.tab4') }}</button>
 </nav>
 <div id="sync" class="sync">…</div>
 <section class="tabpane" id="tab1"></section>
@@ -26,31 +26,30 @@
 <section class="tabpane" id="tab3"></section>
 <section class="tabpane" id="tab4"></section>
 <div class="bottombar">
-  <button type="button" class="btn primary block" id="confirmBtn">Bestätigen & Weiter</button>
-  <p style="margin:8px 0 0"><button type="button" class="btn primary block" id="finishBtn" hidden>Zum Abschluss →</button></p>
+  <button type="button" class="btn primary block" id="confirmBtn">{{ t('js.confirm_next') }}</button>
+  <p style="margin:8px 0 0"><button type="button" class="btn primary block" id="finishBtn" hidden>{{ t('js.to_finish') }}</button></p>
 </div>
 </div>
 <dialog id="offlineDlg">
-  <h2>Abschluss ohne Verbindung</h2>
+  <h2>{{ t('visit.offline_title') }}</h2>
   <p class="small" id="offlineWhy"></p>
   <ul class="sumlist small" id="offlineSum"></ul>
-  <p class="small muted">Das Protokoll (PDF) wird erstellt, gesperrt, in der Nextcloud abgelegt und per Mail verschickt, sobald alle Daten
-    beim Server angekommen sind. Ab jetzt sind keine Änderungen mehr möglich.</p>
-  <label class="check"><input type="checkbox" class="truth"> Alle Angaben wurden wahrheitsgemäß vor Ort geprüft.</label>
+  <p class="small muted">{{ t('visit.offline_info') }}</p>
+  <label class="check"><input type="checkbox" class="truth"> {{ t('js.truth') }}</label>
   <div class="row" style="margin-top:12px">
-    <button type="button" class="btn cancel">Zurück</button>
-    <button type="button" class="btn primary ok" disabled>Abschließen</button>
+    <button type="button" class="btn cancel">{{ t('common.back') }}</button>
+    <button type="button" class="btn primary ok" disabled>{{ t('visit.finish') }}</button>
   </div>
 </dialog>
 <dialog id="reasonDlg">
-  <h2>Nicht abgehakte Aufgaben</h2>
-  <p>Diese Aufgaben haben noch keinen Status. Sie werden als <strong>nicht erledigt</strong> markiert und rutschen in die nächste KW:</p>
+  <h2>{{ t('visit.reason_title') }}</h2>
+  <p>{{ t('visit.reason_text') }}</p>
   <ul class="list"></ul>
-  <label>Begründung (Pflicht)</label>
-  <textarea placeholder="z. B. Zeit reichte nicht, Zugang versperrt …"></textarea>
+  <label>{{ t('js.reason_required') }}</label>
+  <textarea placeholder="{{ t('visit.reason_placeholder') }}"></textarea>
   <div class="row" style="margin-top:12px">
-    <button type="button" class="btn cancel">Zurück</button>
-    <button type="button" class="btn primary ok">Markieren & Weiter</button>
+    <button type="button" class="btn cancel">{{ t('common.back') }}</button>
+    <button type="button" class="btn primary ok">{{ t('visit.mark_next') }}</button>
   </div>
 </dialog>
 {% endblock %}

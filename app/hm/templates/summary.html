@@ -1,56 +1,56 @@
 {% extends "base.html" %}
-{% block title %}Abschluss {{ property.name }}{% endblock %}
+{% block title %}{{ t('summary.page_title', name=property.name) }}{% endblock %}
 {% macro thumbs(list) %}{% if list %}<div class="thumbs">{% for ph in list %}<img src="{{ B }}/photo/{{ visit.id }}/{{ ph.id }}?variant=pdf" alt="">{% endfor %}</div>{% endif %}{% endmacro %}
 {% block content %}
-<h1>Abschluss: Zusammenfassung</h1>
-<p class="muted">{{ property.name }} · {{ visit.staff_name }} · gestartet {{ visit.started_at|dt }}</p>
+<h1>{{ t('summary.h1') }}</h1>
+<p class="muted">{{ property.name }} · {{ visit.staff_name }} · {{ t('js.started', when=visit.started_at|dt) }}</p>
 
 {% if problems %}
-<div class="notice warn"><strong>Noch nicht abschließbar:</strong><ul>{% for x in problems %}<li>{{ x }}</li>{% endfor %}</ul>
-  <a class="btn small" href="{{ B }}/e/{{ visit.id }}">Zurück zum Einsatz</a></div>
+<div class="notice warn"><strong>{{ t('summary.not_ready') }}</strong><ul>{% for x in problems %}<li>{{ x }}</li>{% endfor %}</ul>
+  <a class="btn small" href="{{ B }}/e/{{ visit.id }}">{{ t('summary.back_visit') }}</a></div>
 {% endif %}
 
-<div class="card sumtab"><div class="h"><span>1. Hausmeister-Aufgaben</span><span class="small muted">bestätigt {{ tab_at[0]|time }}</span></div>
-  {% for g in groups %}<h3>{{ g.segment }}</h3>
+<div class="card sumtab"><div class="h"><span>1. {{ t('js.tab1') }}</span><span class="small muted">{{ t('summary.confirmed_at', time=tab_at[0]|time) }}</span></div>
+  {% for g in groups %}<h3>{{ tv(g.segment) }}</h3>
     {% for i in g["items"] %}<div class="small">
       {% if i.result and i.result.status == 'done' %}✓{% elif i.result %}✗{% else %}?{% endif %}
-      <strong>{{ i.task.title }}</strong>{% if i.carried_over %} <span class="badge carry">Übertrag</span>{% endif %}
-      {% if i.result and i.result.status == 'not_done' %}<br><span class="muted">Begründung: {{ i.result.reason }}</span>{% endif %}
+      <strong>{{ i.task.title }}</strong>{% if i.carried_over %} <span class="badge carry">{{ t('common.carry') }}</span>{% endif %}
+      {% if i.result and i.result.status == 'not_done' %}<br><span class="muted">{{ t('summary.reason', reason=i.result.reason) }}</span>{% endif %}
       {{ thumbs(i.photos) }}</div>{% endfor %}
-  {% else %}<p class="muted small">Keine fälligen Aufgaben.</p>{% endfor %}
-  {% if messages %}<h3>Kommentare</h3>{% for m in messages %}<div class="small">{{ m.recorded_at|time }} – {{ m.text }}</div>{% endfor %}{% endif %}
+  {% else %}<p class="muted small">{{ t('property.no_due') }}</p>{% endfor %}
+  {% if messages %}<h3>{{ t('summary.comments') }}</h3>{% for m in messages %}<div class="small">{{ m.recorded_at|time }} – {{ m.text }}</div>{% endfor %}{% endif %}
 </div>
 
-<div class="card sumtab"><div class="h"><span>2. Winterdienst & Sondereinsätze</span><span class="small muted">bestätigt {{ tab_at[1]|time }}</span></div>
-  {% for w in winter %}<div class="small"><strong>{{ w.entry.activities }}</strong>{% if w.entry.note %} – {{ w.entry.note }}{% endif %}{{ thumbs(w.photos) }}</div>
-  {% else %}<p class="muted small">Kein Einsatz.</p>{% endfor %}
+<div class="card sumtab"><div class="h"><span>2. {{ t('js.tab2') }}</span><span class="small muted">{{ t('summary.confirmed_at', time=tab_at[1]|time) }}</span></div>
+  {% for w in winter %}<div class="small"><strong>{% for a in w.entry.activities.split(' | ') %}{{ tv(a) }}{% if not loop.last %} | {% endif %}{% endfor %}</strong>{% if w.entry.note %} – {{ w.entry.note }}{% endif %}{{ thumbs(w.photos) }}</div>
+  {% else %}<p class="muted small">{{ t('summary.no_winter') }}</p>{% endfor %}
 </div>
 
-<div class="card sumtab"><div class="h"><span>3. Zählerstände</span><span class="small muted">bestätigt {{ tab_at[2]|time }}</span></div>
-  {% for r in readings %}<div class="small"><strong>{{ r.meter.name }}</strong> (Nr. {{ r.meter.number }}): {{ r.entry.value or 'nur Foto' }}{{ thumbs(r.photos) }}</div>
-  {% else %}<p class="muted small">Keine Ablesung.</p>{% endfor %}
-  {% if visit.meter_comment %}<p class="small">Kommentar: {{ visit.meter_comment }}</p>{% endif %}
+<div class="card sumtab"><div class="h"><span>3. {{ t('js.tab3') }}</span><span class="small muted">{{ t('summary.confirmed_at', time=tab_at[2]|time) }}</span></div>
+  {% for r in readings %}<div class="small"><strong>{{ r.meter.name }}</strong> ({{ t('summary.meter_no', number=r.meter.number) }}): {{ r.entry.value or t('summary.photo_only') }}{{ thumbs(r.photos) }}</div>
+  {% else %}<p class="muted small">{{ t('summary.no_readings') }}</p>{% endfor %}
+  {% if visit.meter_comment %}<p class="small">{{ t('summary.comment', text=visit.meter_comment) }}</p>{% endif %}
 </div>
 
-<div class="card sumtab"><div class="h"><span>4. Material & Kleinreparaturen</span><span class="small muted">bestätigt {{ tab_at[3]|time }}</span></div>
-  {% for m in materials %}<div class="small">{% if m.entry.material %}<strong>{{ m.entry.material }}</strong> {{ m.entry.quantity }}{% endif %}
-    {% if m.entry.repair_minutes %} · {{ m.entry.repair_minutes }} Min. {{ m.entry.repair_description }}{% endif %}{{ thumbs(m.photos) }}</div>
-  {% else %}<p class="muted small">Nichts angefallen.</p>{% endfor %}
+<div class="card sumtab"><div class="h"><span>4. {{ t('js.tab4') }}</span><span class="small muted">{{ t('summary.confirmed_at', time=tab_at[3]|time) }}</span></div>
+  {% for m in materials %}<div class="small">{% if m.entry.material %}<strong>{{ tv(m.entry.material) }}</strong> {{ m.entry.quantity }}{% endif %}
+    {% if m.entry.repair_minutes %} · {{ t('common.min', n=m.entry.repair_minutes) }} {{ m.entry.repair_description }}{% endif %}{{ thumbs(m.photos) }}</div>
+  {% else %}<p class="muted small">{{ t('summary.nothing') }}</p>{% endfor %}
   <table style="margin-top:8px">
-    <tr><td>Vertragsrahmen</td><td>{{ billing.text }}</td></tr>
-    <tr><td>Reparaturzeit</td><td>{{ billing.repair_minutes }} Min.</td></tr>
-    <tr><td>Davon frei</td><td>{{ billing.free_used }} Min.{% if property.free_mode == 'per_month' %} <span class="muted">(im Monat bereits verbraucht: {{ billing.used_before }} Min.)</span>{% endif %}</td></tr>
-    <tr><th>Weiterberechenbar</th><th>{{ billing.billable }} Min.</th></tr>
+    <tr><td>{{ t('summary.contract') }}</td><td>{{ free_text }}</td></tr>
+    <tr><td>{{ t('summary.repair_time') }}</td><td>{{ t('common.min', n=billing.repair_minutes) }}</td></tr>
+    <tr><td>{{ t('summary.free_used') }}</td><td>{{ t('common.min', n=billing.free_used) }}{% if property.free_mode == 'per_month' %} <span class="muted">{{ t('summary.used_month', n=billing.used_before) }}</span>{% endif %}</td></tr>
+    <tr><th>{{ t('summary.billable') }}</th><th>{{ t('common.min', n=billing.billable) }}</th></tr>
   </table>
 </div>
 
 <div class="card">
-  <label class="check"><input type="checkbox" id="truth" {% if problems %}disabled{% endif %}> Alle Angaben wurden wahrheitsgemäß vor Ort geprüft.</label>
-  <p class="small muted">Ersetzt die handschriftliche Unterschrift. Danach wird das Protokoll erzeugt und gesperrt – Änderungen sind nicht mehr möglich.</p>
-  <button class="btn primary block" id="go" disabled>Protokoll erstellen & sichern</button>
+  <label class="check"><input type="checkbox" id="truth" {% if problems %}disabled{% endif %}> {{ t('js.truth') }}</label>
+  <p class="small muted">{{ t('summary.signature') }}</p>
+  <button class="btn primary block" id="go" disabled>{{ t('summary.create') }}</button>
   <div id="status" class="small" style="margin-top:10px"></div>
 </div>
-<p><a href="{{ B }}/e/{{ visit.id }}">← Zurück zum Einsatz</a></p>
+<p><a href="{{ B }}/e/{{ visit.id }}">← {{ t('summary.back_visit') }}</a></p>
 {% endblock %}
 {% block scripts %}
 <script>
@@ -58,13 +58,15 @@
   truth.addEventListener('change', () => { go.disabled = !truth.checked; });
   go.addEventListener('click', async () => {
     go.disabled = true; truth.disabled = true;
-    st.textContent = '⏳ Erzeuge PDF-Protokoll, lege es ab, versende E-Mails …';
+    st.textContent = t('creating');
     try {
       const r = await fetch('{{ B }}/api/e/{{ visit.id }}/finalize', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ truth: true }) });
       const j = await r.json();
       if (j.ok) { location.href = '{{ B }}/e/{{ visit.id }}/fertig'; return; }
-      st.innerHTML = '<div class="notice warn">' + (j.problems || ['Fehler']).join('<br>') + '</div>';
-    } catch (e) { st.innerHTML = '<div class="notice warn">Keine Verbindung – bitte erneut versuchen, sobald Netz da ist.</div>'; }
+      const box = document.createElement('div'); box.className = 'notice warn';
+      (j.problems || [t('error')]).forEach((x, i) => { if (i) box.append(document.createElement('br')); box.append(x); });
+      st.replaceChildren(box);
+    } catch (e) { const box = document.createElement('div'); box.className = 'notice warn'; box.textContent = t('no_connection'); st.replaceChildren(box); }
     go.disabled = false; truth.disabled = false;
   });
 </script>

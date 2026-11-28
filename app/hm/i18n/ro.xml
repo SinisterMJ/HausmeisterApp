@@ -1,0 +1,251 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Română – cheile urmează de.xml (referință). Cheile lipsă revin la germană.
+     Prima versiune: vă rugăm să fie verificată de un vorbitor nativ. -->
+<language code="ro" name="Română" locale="ro-RO" flag="ro">
+
+  <t key="common.language">Limbă</t>
+  <t key="common.install">📲 Instalează aplicația</t>
+  <t key="common.switch">schimbă</t>
+  <t key="common.next">Continuă</t>
+  <t key="common.back">Înapoi</t>
+  <t key="common.admin">Zona de administrare</t>
+  <t key="common.carry">Reportat</t>
+  <t key="common.min">{n} min.</t>
+
+  <t key="start.login_title">Autentificare</t>
+  <t key="start.login_hint">Cine ești? (Prototip: selecție în loc de login – fiecare înregistrare îți este atribuită în jurnalul de audit.)</t>
+  <t key="start.staff_label">Angajat(ă)</t>
+  <t key="start.no_staff">Nu există încă angajați – te rugăm să-i adaugi în <a href="{href}">zona de administrare</a>.</t>
+  <t key="start.hello">Bună, {name}</t>
+  <t key="start.ios_hint">📲 Instalează ca aplicație: atinge <strong>Partajare</strong> jos →
+    <strong>„Adaugă pe ecranul principal”</strong>. Apoi deschide aplicația doar din pictogramă – așa funcționează și lucrul fără internet.</t>
+  <t key="start.insecure">Această adresă nu este criptată (fără HTTPS). Instalarea și reîncărcarea offline funcționează doar prin HTTPS.</t>
+  <t key="start.local_visits">Salvat pe acest dispozitiv</t>
+  <t key="start.open_visits">Intervenții deschise</t>
+  <t key="start.locked_note">proces-verbal creat, încă neîncheiat</t>
+  <t key="start.properties">Imobile</t>
+  <t key="start.or_qr">Sau scanează codul QR de la imobil.</t>
+  <t key="start.no_props">Nu există încă imobile.</t>
+
+  <t key="property.title_alt">Fotografie {name}</t>
+  <t key="property.open_visit">Ai o intervenție deschisă aici (începută {when}).</t>
+  <t key="property.continue">Continuă intervenția</t>
+  <t key="property.local_open">Pe acest dispozitiv rulează o intervenție aici (începută <span class="when"></span>).</t>
+  <t key="property.start_note">La pornire începe cronometrarea. Fără internet, intervenția pornește pe dispozitiv
+    și este transmisă ulterior (ora de start = ora telefonului).</t>
+  <t key="property.due_kw">Scadent în săptămâna {kw}</t>
+  <t key="property.no_due">Nicio sarcină scadentă.</t>
+  <t key="property.repairs">Reparații mici: {text}</t>
+
+  <t key="visit.not_found_title">Intervenția nu a fost găsită</t>
+  <t key="visit.not_found_text">Această intervenție nu este salvată pe acest dispozitiv, iar serverul nu poate fi contactat momentan.</t>
+  <t key="visit.install_hint">Sfat: pentru lucru offline fiabil, instalează aplicația din meniul browserului „Adaugă pe ecranul de pornire” și lucrează doar acolo.</t>
+  <t key="visit.tabs_label">File</t>
+  <t key="visit.tab1">Sarcini</t>
+  <t key="visit.tab2">Iarnă</t>
+  <t key="visit.tab3">Contoare</t>
+  <t key="visit.tab4">Material</t>
+  <t key="visit.offline_title">Încheiere fără conexiune</t>
+  <t key="visit.offline_info">Procesul-verbal (PDF) va fi creat, blocat, salvat în Nextcloud și trimis prin e-mail de îndată ce toate datele
+    au ajuns la server. De acum nu mai sunt posibile modificări.</t>
+  <t key="visit.finish">Încheie</t>
+  <t key="visit.reason_title">Sarcini nebifate</t>
+  <t key="visit.reason_text">Aceste sarcini nu au încă un status. Vor fi marcate ca <strong>neefectuate</strong> și mutate în săptămâna următoare:</t>
+  <t key="visit.reason_placeholder">de ex. timp insuficient, acces blocat …</t>
+  <t key="visit.mark_next">Marchează și continuă</t>
+
+  <t key="summary.page_title">Încheiere {name}</t>
+  <t key="summary.h1">Încheiere: rezumat</t>
+  <t key="summary.not_ready">Nu se poate încheia încă:</t>
+  <t key="summary.back_visit">Înapoi la intervenție</t>
+  <t key="summary.confirmed_at">confirmat {time}</t>
+  <t key="summary.reason">Motiv: {reason}</t>
+  <t key="summary.comments">Comentarii</t>
+  <t key="summary.no_winter">Nicio intervenție.</t>
+  <t key="summary.meter_no">Nr. {number}</t>
+  <t key="summary.photo_only">doar fotografie</t>
+  <t key="summary.no_readings">Nicio citire.</t>
+  <t key="summary.comment">Comentariu: {text}</t>
+  <t key="summary.nothing">Nimic de raportat.</t>
+  <t key="summary.contract">Cadrul contractual</t>
+  <t key="summary.repair_time">Timp de reparație</t>
+  <t key="summary.free_used">Din care gratuit</t>
+  <t key="summary.used_month">(deja folosit în această lună: {n} min.)</t>
+  <t key="summary.billable">Facturabil</t>
+  <t key="summary.signature">Înlocuiește semnătura olografă. Apoi procesul-verbal este generat și blocat – nu mai sunt posibile modificări.</t>
+  <t key="summary.create">Creează și salvează procesul-verbal</t>
+
+  <t key="done.page_title">Proces-verbal {name}</t>
+  <t key="done.h1">Proces-verbal creat și salvat cu succes</t>
+  <t key="done.storage">Arhivare: {status}</t>
+  <t key="done.upload_pending">Încărcarea în Nextcloud se va relua automat de îndată ce este disponibilă.</t>
+  <t key="done.end_hint">Abia acest clic oprește cronometrarea pentru acest imobil.</t>
+
+  <t key="msg.aborted_title">Intervenție anulată</t>
+  <t key="msg.aborted_text">Această intervenție a fost anulată în zona de administrare.</t>
+
+  <t key="free.per_visit">Timp de reparații mici inclus în contract: {n} min. pe intervenție, peste acesta facturabil</t>
+  <t key="free.per_month">Timp de reparații mici inclus în contract: {n} min./lună</t>
+  <t key="free.none">Fără timp de reparații mici inclus – facturabil de la primul minut</t>
+
+  <t key="blocker.tab">Fila {n} ({name}) nu a fost încă confirmată</t>
+  <t key="blocker.no_status">Sarcina „{title}” nu are încă un status</t>
+  <t key="blocker.photo">Sarcina „{title}” necesită o fotografie</t>
+
+  <t key="err.property_not_found">Imobilul nu a fost găsit</t>
+  <t key="err.invalid_visit_id">ID de intervenție invalid</t>
+  <t key="err.visit_other_property">ID-ul intervenției aparține altui imobil</t>
+  <t key="err.property_unknown">Imobil necunoscut</t>
+  <t key="err.staff_unknown">Angajat necunoscut</t>
+  <t key="err.visit_not_found">Intervenția nu a fost găsită</t>
+  <t key="err.no_protocol">Intervenția nu are încă proces-verbal și nu poate fi încheiată</t>
+  <t key="err.locked">Intervenția este încheiată și blocată</t>
+  <t key="err.task_not_in_visit">Sarcina nu aparține acestei intervenții</t>
+  <t key="err.reason_missing">Lipsește motivul</t>
+  <t key="err.meter_unknown">Contor necunoscut</t>
+  <t key="err.minutes_invalid">Minute invalide</t>
+  <t key="err.empty_comment">Comentariu gol</t>
+  <t key="err.photo_size">Fotografia lipsește sau este prea mare</t>
+  <t key="err.photo_checksum">Suma de control nu corespunde – transfer deteriorat</t>
+  <t key="err.photo_invalid">Imagine invalidă</t>
+  <t key="err.truth">Te rugăm să bifezi confirmarea veridicității</t>
+
+  <t key="js.lang_offline">Limba poate fi schimbată doar cu conexiune la internet.</t>
+  <t key="js.visit">Intervenție</t>
+  <t key="js.started">începută {when}</t>
+  <t key="js.st_ended">încheiată</t>
+  <t key="js.st_finalize">încheiere programată</t>
+  <t key="js.waiting_changes">⏳ {n} modificare/modificări așteaptă transmiterea</t>
+  <t key="js.overview">La prezentarea generală</t>
+  <t key="js.truth">Toate datele au fost verificate la fața locului conform adevărului.</t>
+
+  <t key="js.start_btn">▶ Pornește intervenția</t>
+  <t key="js.starting">Pornire …</t>
+  <t key="js.stale">Date offline din {date} – lista de sarcini poate fi neactualizată.</t>
+  <t key="js.offline_needs_app">Fără internet, o intervenție poate fi pornită doar în aplicația instalată (prin HTTPS). Te rugăm să încerci mai târziu.</t>
+
+  <t key="js.tab1">Sarcini de întreținere</t>
+  <t key="js.tab2">Deszăpezire și intervenții speciale</t>
+  <t key="js.tab3">Indexuri contoare</t>
+  <t key="js.tab4">Material și reparații mici</t>
+  <t key="js.since">Intervenție de la ora {time} · {name}</t>
+  <t key="js.offline_started">pornită offline</t>
+
+  <t key="js.photo">Fotografie</t>
+  <t key="js.photo_take">Fă o fotografie</t>
+  <t key="js.photo_remove">Șterge fotografia</t>
+  <t key="js.photo_remove_q">Ștergi fotografia?</t>
+
+  <t key="js.no_tasks">Nu sunt sarcini scadente în această săptămână.</t>
+  <t key="js.carried_group">↑ Reportat din săptămâna trecută</t>
+  <t key="js.from_last_week">din săptămâna trecută</t>
+  <t key="js.photo_required">📷 Fotografie obligatorie</t>
+  <t key="js.due">scadent {date}</t>
+  <t key="js.done">✓ Efectuat</t>
+  <t key="js.not_done">✗ Neefectuat / amânat</t>
+  <t key="js.reason_required">Motiv (obligatoriu)</t>
+  <t key="js.reason_ph">de ex. acces blocat, lipsește materialul …</t>
+  <t key="js.msg_box">💬 Mesaje</t>
+  <t key="js.msg_ph">Mesaj către administrația imobilului (se trimite imediat prin e-mail) …</t>
+  <t key="js.send">Trimite</t>
+
+  <t key="js.winter_hint">Completează doar dacă a fost necesară o intervenție – altfel confirmă jos.</t>
+  <t key="js.winter_entry">Intervenția {n}</t>
+  <t key="js.delete">Șterge</t>
+  <t key="js.delete_entry_q">Ștergi înregistrarea?</t>
+  <t key="js.note_optional">Text liber (opțional)</t>
+  <t key="js.winter_add">＋ Adaugă deszăpezire / intervenție specială</t>
+  <t key="js.winter_info">Marcajele de timp ale serverului sunt înregistrate automat. (GPS și vreme: încă inactive în acest prototip.)</t>
+
+  <t key="js.no_meters">Pentru acest imobil nu sunt înregistrate contoare.</t>
+  <t key="js.reading">Citirea {n}</t>
+  <t key="js.delete_reading_q">Ștergi citirea?</t>
+  <t key="js.meter">Contor</t>
+  <t key="js.meter_option">{name} (Nr. {number})</t>
+  <t key="js.reading_value">Index contor (opțional, fotografia este suficientă)</t>
+  <t key="js.reading_ph">de ex. 012345,6</t>
+  <t key="js.reading_add">＋ Adaugă index contor</t>
+  <t key="js.meter_comment">Comentariu despre contoare (de ex. sigiliu defect, acces dificil)</t>
+
+  <t key="js.contract">📄 Cadrul contractual: </t>
+  <t key="js.position">Poziția {n}</t>
+  <t key="js.delete_position_q">Ștergi poziția?</t>
+  <t key="js.material_used">Material folosit</t>
+  <t key="js.no_material">– fără material –</t>
+  <t key="js.other_ph">Ce anume?</t>
+  <t key="js.quantity">Cantitate / descriere</t>
+  <t key="js.quantity_ph">de ex. 2 bucăți E27</t>
+  <t key="js.repair_minutes">Timp de reparație (min.)</t>
+  <t key="js.activity">Activitate</t>
+  <t key="js.activity_ph">de ex. dulie reparată în pivniță și bec înlocuit</t>
+  <t key="js.material_add">＋ Adaugă material / reparație mică</t>
+  <t key="js.material_hint">Nimic folosit și nimic reparat? Confirmă pur și simplu jos.</t>
+  <t key="js.repair_total">Timp de reparație în această intervenție: {n} min. (decontat cu timpul gratuit la încheiere)</t>
+
+  <t key="js.confirm_next">Confirmă și continuă</t>
+  <t key="js.confirm_next_n">Confirmă și continuă ({n}/4)</t>
+  <t key="js.confirmed_next">✓ Confirmat – continuă ({n}/4)</t>
+  <t key="js.progress">{n}/4 file confirmate</t>
+  <t key="js.need_reason">Te rugăm să indici motivul pentru: {list}</t>
+  <t key="js.need_photo">Fotografie obligatorie: te rugăm să faci o fotografie pentru: {list}</t>
+  <t key="js.need_winter">Te rugăm să alegi o activitate pentru fiecare înregistrare de deszăpezire sau să ștergi înregistrarea.</t>
+  <t key="js.need_reading">Fiecare citire necesită o fotografie sau un index.</t>
+  <t key="js.need_material">Fiecare poziție necesită material sau timp de reparație – sau te rugăm să o ștergi.</t>
+  <t key="js.transferring">Se transmit datele …</t>
+  <t key="js.to_finish">Spre încheiere →</t>
+
+  <t key="js.changes">{n} modificare/modificări</t>
+  <t key="js.changes_photos">{n} modificare/modificări, dintre care {p} fotografie/fotografii</t>
+  <t key="js.state_sending">transmitere în curs</t>
+  <t key="js.state_offline">fără conexiune</t>
+  <t key="js.offline_why">{changes} nu au ajuns încă la server ({state}). Poți încheia totuși – totul va fi transmis automat.</t>
+  <t key="js.offline_why_none">Serverul nu poate fi contactat momentan. Poți încheia totuși – totul va fi transmis automat.</t>
+  <t key="js.sum_tasks">Sarcini: {done} efectuate, {not_done} neefectuate</t>
+  <t key="js.sum_winter">Deszăpezire: {n} intervenție/intervenții</t>
+  <t key="js.sum_winter_none">Deszăpezire: nicio intervenție</t>
+  <t key="js.sum_readings">Indexuri contoare: {n}</t>
+  <t key="js.sum_readings_none">Indexuri contoare: niciunul</t>
+  <t key="js.sum_material">Material și reparații mici: {n} poziție/poziții, {min} min.</t>
+  <t key="js.sum_material_none">Material și reparații mici: nimic</t>
+  <t key="js.sum_photos">Fotografii: {n}</t>
+  <t key="js.end_q">Închei intervenția acum? Astfel se oprește cronometrarea.</t>
+  <t key="js.finalize_marked">Încheiere programată</t>
+  <t key="js.truth_at">Confirmarea veridicității la ora {time}. Nu mai sunt posibile modificări.</t>
+  <t key="js.transfers">{n} transmitere/transmiteri</t>
+  <t key="js.transfers_photos">{n} transmitere/transmiteri, dintre care {p} fotografie/fotografii</t>
+  <t key="js.locked_sending">sunt în curs de transmitere …</t>
+  <t key="js.locked_waiting">așteaptă conexiunea.</t>
+  <t key="js.locked_then">Apoi procesul-verbal va fi creat automat și salvat în Nextcloud. Între timp poți închide aplicația.</t>
+  <t key="js.locked_then_nosync">Apoi procesul-verbal va fi creat automat și salvat în Nextcloud. Între timp poți închide aplicația, dar trebuie redeschisă o dată cu internet.</t>
+  <t key="js.all_sent_protocol">✓ Totul a fost transmis – procesul-verbal este în curs de creare.</t>
+  <t key="js.end_btn">■ Încheie intervenția / finalizează</t>
+  <t key="js.end_hint_offline">Abia acest clic oprește cronometrarea (ora telefonului).</t>
+  <t key="js.ended_at">Intervenție încheiată la ora {time}.</t>
+  <t key="js.ended_at_dur">Intervenție încheiată la ora {time} (durată {min} min.).</t>
+  <t key="js.ended_wait">Intervenție încheiată – ⏳ se transmite de îndată ce există conexiune.</t>
+  <t key="js.ended_wait_at">Intervenție încheiată la ora {time} – ⏳ se transmite de îndată ce există conexiune.</t>
+
+  <t key="js.sync_rejected">⚠ {n} transmitere/transmiteri respinse: {msg}</t>
+  <t key="js.sync_pending">⏳ {changes} așteaptă transmiterea …</t>
+  <t key="js.sync_pending_offline">⏳ {changes} așteaptă conexiunea (salvat offline)</t>
+  <t key="js.all_sent">✓ Totul a fost transmis</t>
+  <t key="js.start_rejected">Intervenția pornită offline a fost respinsă de server: {msg}</t>
+  <t key="js.finalize_rejected" raw="1">Încheierea a fost respinsă de server: {msg}
+Te rugăm să verifici și să închei din nou.</t>
+  <t key="js.already_done">Această intervenție a fost deja încheiată.</t>
+  <t key="js.finalize_not_accepted">Încheierea programată fără conexiune nu a fost acceptată de server. Te rugăm să verifici datele și să închei din nou.</t>
+
+  <t key="js.creating">⏳ Se generează procesul-verbal PDF, se arhivează, se trimit e-mailurile …</t>
+  <t key="js.error">Eroare</t>
+  <t key="js.no_connection">Fără conexiune – te rugăm să încerci din nou când ai internet.</t>
+
+  <v de="Schnee geräumt">Zăpadă îndepărtată</v>
+  <v de="Splitt/Salz gestreut">Nisip/sare împrăștiată</v>
+  <v de="Kontrollgang – alles frei">Tură de control – totul liber</v>
+  <v de="Sonstiges">Altele</v>
+  <v de="Glühbirne / Leuchtmittel">Bec / corp de iluminat</v>
+  <v de="Filterkerze">Cartuș de filtru</v>
+  <v de="Streusalz">Sare de deszăpezire</v>
+  <v de="Allgemein">General</v>
+  <v de="Übertrag aus der Vorwoche">Reportat din săptămâna trecută</v>
+</language>

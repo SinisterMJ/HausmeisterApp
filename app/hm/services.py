@@ -15,7 +15,7 @@ from pathlib import Path
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 from sqlalchemy import select
 
-from . import config, nextcloud, photos, util
+from . import config, i18n, nextcloud, photos, util
 from .mailer import send_mail
 from .models import (AuditLog, MaterialEntry, Message, Meter, MeterReading, PendingCsv, Photo, Property,
                      SessionLocal, Task, TaskResult, Visit, WinterEntry, utcnow)
@@ -153,7 +153,7 @@ def task_groups(db, visit: Visit) -> list[dict]:
     return groups
 
 
-def visit_state(db, visit: Visit) -> dict:
+def visit_state(db, visit: Visit, lang: str = "de") -> dict:
     """JSON-Zustand für die Einsatz-Seite."""
     pics = _photos_by_ref(db, visit.id)
 
@@ -189,12 +189,12 @@ def visit_state(db, visit: Visit) -> dict:
         "groups": groups, "winter": winter, "readings": readings, "materials": materials,
         "messages": messages, "meter_comment": visit.meter_comment,
         "meters": [{"id": m.id, "name": m.name, "number": m.number} for m in p.meters if m.active],
-        "free_text": util.free_text(p),
+        "free_text": util.free_text(p, lang),
         "winter_activities": WINTER_ACTIVITIES, "material_choices": MATERIALS,
     }
 
 
-def offline_template(db, prop: Property) -> dict:
+def offline_template(db, prop: Property, lang: str = "de") -> dict:
     """Alles, was das Handy braucht, um an dieser Liegenschaft OFFLINE einen Einsatz zu starten
     (wird in die Liegenschafts-Seite eingebettet und vom Service Worker mit ihr gespeichert)."""
     due = compute_due(db, prop)
@@ -222,7 +222,7 @@ def offline_template(db, prop: Property) -> dict:
                      "title_url": f"{config.BASE_PATH}/title/{prop.id}" if prop.title_image else ""},
         "groups": groups,
         "meters": [{"id": m.id, "name": m.name, "number": m.number} for m in prop.meters if m.active],
-        "free_text": util.free_text(prop),
+        "free_text": util.free_text(prop, lang),
         "winter_activities": WINTER_ACTIVITIES, "material_choices": MATERIALS,
     }
 
@@ -249,12 +249,12 @@ def summary(db, visit: Visit) -> dict:
     }
 
 
-def blockers(db, visit: Visit, s: dict | None = None) -> list[str]:
+def blockers(db, visit: Visit, s: dict | None = None, lang: str = "de") -> list[str]:
     s = s or summary(db, visit)
-    out = [f"Reiter {i} ({TAB_NAMES[i]}) ist noch nicht bestätigt" for i in range(1, 5)
+    out = [i18n.text(lang, "blocker.tab", n=i, name=i18n.text(lang, f"js.tab{i}")) for i in range(1, 5)
            if not getattr(visit, f"tab{i}_at")]
-    out += [f"Aufgabe „{i['task'].title}“ hat noch keinen Status" for i in s["open_tasks"]]
-    out += [f"Aufgabe „{i['task'].title}“ braucht ein Foto" for i in s["missing_photos"]]
+    out += [i18n.text(lang, "blocker.no_status", title=i["task"].title) for i in s["open_tasks"]]
+    out += [i18n.text(lang, "blocker.photo", title=i["task"].title) for i in s["missing_photos"]]
     return out
 
 
@@ -282,7 +282,8 @@ def render_pdf(db, visit: Visit, out: Path) -> None:
     HTML(string=html, base_url=str(TEMPLATE_DIR)).write_pdf(out)
 
 
-def finalize(db, visit: Visit, client_time: datetime | None = None, offline: bool = False) -> dict:
+def finalize(db, visit: Visit, client_time: datetime | None = None, offline: bool = False,
+             lang: str = "de") -> dict:
     """Schritt 2: Wahrheits-Check speichern, PDF erzeugen, sperren, Nextcloud, Mails."""
     if visit.status != "open":
         return {"ok": visit.status in ("locked", "done"), "already": True}
@@ -297,7 +298,7 @@ def finalize(db, visit: Visit, client_time: datetime | None = None, offline: boo
                       "Der offline vorgemerkte Abschluss konnte nicht durchgeführt werden:\n"
                       + "\n".join(f"  – {x}" for x in problems)
                       + "\n\nDer Einsatz ist weiter offen und muss in der App abgeschlossen werden.", visit_id=visit.id)
-        return {"ok": False, "problems": problems}
+        return {"ok": False, "problems": blockers(db, visit, s, lang) if lang != "de" else problems}
     visit.truth_at = utcnow()
     audit(db, visit, "wahrheitsbestaetigung", "Alle Angaben wurden wahrheitsgemäß vor Ort geprüft"
           + (" (offline bestätigt, nachgeliefert)" if offline else ""), client_time)

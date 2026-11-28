@@ -1,0 +1,250 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- English – keys follow de.xml (reference). Missing keys fall back to German. -->
+<language code="en" name="English" locale="en-GB" flag="gb">
+
+  <t key="common.language">Language</t>
+  <t key="common.install">📲 Install app</t>
+  <t key="common.switch">switch</t>
+  <t key="common.next">Continue</t>
+  <t key="common.back">Back</t>
+  <t key="common.admin">Admin area</t>
+  <t key="common.carry">Carried over</t>
+  <t key="common.min">{n} min</t>
+
+  <t key="start.login_title">Sign in</t>
+  <t key="start.login_hint">Who are you? (Prototype: selection instead of login – every entry is attributed to you in the audit log.)</t>
+  <t key="start.staff_label">Staff member</t>
+  <t key="start.no_staff">No staff members yet – please add them in the <a href="{href}">admin area</a>.</t>
+  <t key="start.hello">Hello {name}</t>
+  <t key="start.ios_hint">📲 Install as app: tap <strong>Share</strong> at the bottom →
+    <strong>“Add to Home Screen”</strong>. From then on, only open the app via its icon – that way working offline works too.</t>
+  <t key="start.insecure">This address is not encrypted (no HTTPS). Installing and reloading offline only work via HTTPS.</t>
+  <t key="start.local_visits">Saved on this device</t>
+  <t key="start.open_visits">Open jobs</t>
+  <t key="start.locked_note">report created, not yet finished</t>
+  <t key="start.properties">Properties</t>
+  <t key="start.or_qr">Or scan the QR code at the property.</t>
+  <t key="start.no_props">No properties yet.</t>
+
+  <t key="property.title_alt">Photo of {name}</t>
+  <t key="property.open_visit">You have an open job here (started {when}).</t>
+  <t key="property.continue">Continue job</t>
+  <t key="property.local_open">A job is running here on this device (started <span class="when"></span>).</t>
+  <t key="property.start_note">Starting begins the time tracking. Without a connection the job starts on the device
+    and is synced later (start time = time on the phone).</t>
+  <t key="property.due_kw">Due in week {kw}</t>
+  <t key="property.no_due">No tasks due.</t>
+  <t key="property.repairs">Minor repairs: {text}</t>
+
+  <t key="visit.not_found_title">Job not found</t>
+  <t key="visit.not_found_text">This job is not saved on this device and the server cannot be reached right now.</t>
+  <t key="visit.install_hint">Tip: for reliable offline work, install the app via the browser menu “Add to Home screen” and only work there.</t>
+  <t key="visit.tabs_label">Tabs</t>
+  <t key="visit.tab1">Tasks</t>
+  <t key="visit.tab2">Winter</t>
+  <t key="visit.tab3">Meters</t>
+  <t key="visit.tab4">Material</t>
+  <t key="visit.offline_title">Finish without connection</t>
+  <t key="visit.offline_info">The report (PDF) will be created, locked, stored in Nextcloud and sent by e-mail as soon as all data
+    has reached the server. From now on no more changes are possible.</t>
+  <t key="visit.finish">Finish</t>
+  <t key="visit.reason_title">Unchecked tasks</t>
+  <t key="visit.reason_text">These tasks have no status yet. They will be marked as <strong>not done</strong> and moved to next week:</t>
+  <t key="visit.reason_placeholder">e.g. not enough time, access blocked …</t>
+  <t key="visit.mark_next">Mark &amp; continue</t>
+
+  <t key="summary.page_title">Finish {name}</t>
+  <t key="summary.h1">Finish: summary</t>
+  <t key="summary.not_ready">Cannot be finished yet:</t>
+  <t key="summary.back_visit">Back to the job</t>
+  <t key="summary.confirmed_at">confirmed {time}</t>
+  <t key="summary.reason">Reason: {reason}</t>
+  <t key="summary.comments">Comments</t>
+  <t key="summary.no_winter">No job.</t>
+  <t key="summary.meter_no">No. {number}</t>
+  <t key="summary.photo_only">photo only</t>
+  <t key="summary.no_readings">No reading.</t>
+  <t key="summary.comment">Comment: {text}</t>
+  <t key="summary.nothing">Nothing to report.</t>
+  <t key="summary.contract">Contract terms</t>
+  <t key="summary.repair_time">Repair time</t>
+  <t key="summary.free_used">Of which free</t>
+  <t key="summary.used_month">(already used this month: {n} min)</t>
+  <t key="summary.billable">Billable</t>
+  <t key="summary.signature">Replaces the handwritten signature. The report is then created and locked – no more changes are possible.</t>
+  <t key="summary.create">Create &amp; save report</t>
+
+  <t key="done.page_title">Report {name}</t>
+  <t key="done.h1">Report successfully created and saved</t>
+  <t key="done.storage">Storage: {status}</t>
+  <t key="done.upload_pending">The Nextcloud upload will be retried automatically as soon as it is reachable.</t>
+  <t key="done.end_hint">Only this click stops the time tracking for this property.</t>
+
+  <t key="msg.aborted_title">Job cancelled</t>
+  <t key="msg.aborted_text">This job was cancelled in the admin area.</t>
+
+  <t key="free.per_visit">Minor repair time included in the contract: {n} min per job, billable beyond that</t>
+  <t key="free.per_month">Minor repair time included in the contract: {n} min/month</t>
+  <t key="free.none">No minor repair time included – billable from the first minute</t>
+
+  <t key="blocker.tab">Tab {n} ({name}) has not been confirmed yet</t>
+  <t key="blocker.no_status">Task “{title}” has no status yet</t>
+  <t key="blocker.photo">Task “{title}” needs a photo</t>
+
+  <t key="err.property_not_found">Property not found</t>
+  <t key="err.invalid_visit_id">Invalid job ID</t>
+  <t key="err.visit_other_property">Job ID belongs to a different property</t>
+  <t key="err.property_unknown">Unknown property</t>
+  <t key="err.staff_unknown">Unknown staff member</t>
+  <t key="err.visit_not_found">Job not found</t>
+  <t key="err.no_protocol">Job has no report yet and cannot be ended</t>
+  <t key="err.locked">Job is finished and locked</t>
+  <t key="err.task_not_in_visit">Task does not belong to this job</t>
+  <t key="err.reason_missing">Reason missing</t>
+  <t key="err.meter_unknown">Unknown meter</t>
+  <t key="err.minutes_invalid">Invalid minutes</t>
+  <t key="err.empty_comment">Empty comment</t>
+  <t key="err.photo_size">Photo missing or too large</t>
+  <t key="err.photo_checksum">Checksum mismatch – transfer corrupted</t>
+  <t key="err.photo_invalid">Not a valid image</t>
+  <t key="err.truth">Please tick the truthfulness confirmation</t>
+
+  <t key="js.lang_offline">The language can only be changed while online.</t>
+  <t key="js.visit">Job</t>
+  <t key="js.started">started {when}</t>
+  <t key="js.st_ended">ended</t>
+  <t key="js.st_finalize">finish scheduled</t>
+  <t key="js.waiting_changes">⏳ {n} change(s) waiting to be sent</t>
+  <t key="js.overview">To overview</t>
+  <t key="js.truth">All details were truthfully checked on site.</t>
+
+  <t key="js.start_btn">▶ Start job</t>
+  <t key="js.starting">Starting …</t>
+  <t key="js.stale">Offline data from {date} – the task list may be out of date.</t>
+  <t key="js.offline_needs_app">Without a connection, a job can only be started in the installed app (via HTTPS). Please try again later.</t>
+
+  <t key="js.tab1">Caretaker tasks</t>
+  <t key="js.tab2">Winter service &amp; special jobs</t>
+  <t key="js.tab3">Meter readings</t>
+  <t key="js.tab4">Material &amp; minor repairs</t>
+  <t key="js.since">Job since {time} · {name}</t>
+  <t key="js.offline_started">started offline</t>
+
+  <t key="js.photo">Photo</t>
+  <t key="js.photo_take">Take photo</t>
+  <t key="js.photo_remove">Remove photo</t>
+  <t key="js.photo_remove_q">Remove photo?</t>
+
+  <t key="js.no_tasks">No tasks are due this week.</t>
+  <t key="js.carried_group">↑ Carried over from last week</t>
+  <t key="js.from_last_week">from last week</t>
+  <t key="js.photo_required">📷 Photo required</t>
+  <t key="js.due">due {date}</t>
+  <t key="js.done">✓ Done</t>
+  <t key="js.not_done">✗ Not done / postponed</t>
+  <t key="js.reason_required">Reason (required)</t>
+  <t key="js.reason_ph">e.g. access blocked, material missing …</t>
+  <t key="js.msg_box">💬 Message box</t>
+  <t key="js.msg_ph">Message to property management (sent by e-mail immediately) …</t>
+  <t key="js.send">Send</t>
+
+  <t key="js.winter_hint">Only fill in if a job was necessary – otherwise just confirm below.</t>
+  <t key="js.winter_entry">Job {n}</t>
+  <t key="js.delete">Delete</t>
+  <t key="js.delete_entry_q">Delete entry?</t>
+  <t key="js.note_optional">Notes (optional)</t>
+  <t key="js.winter_add">＋ Add winter service / special job</t>
+  <t key="js.winter_info">Server timestamps are recorded automatically. (GPS &amp; weather: not active in this prototype yet.)</t>
+
+  <t key="js.no_meters">No meters are set up for this property.</t>
+  <t key="js.reading">Reading {n}</t>
+  <t key="js.delete_reading_q">Delete reading?</t>
+  <t key="js.meter">Meter</t>
+  <t key="js.meter_option">{name} (No. {number})</t>
+  <t key="js.reading_value">Meter reading (optional, a photo is enough)</t>
+  <t key="js.reading_ph">e.g. 012345,6</t>
+  <t key="js.reading_add">＋ Add meter reading</t>
+  <t key="js.meter_comment">Comment on the meters (e.g. broken seal, hard to access)</t>
+
+  <t key="js.contract">📄 Contract terms: </t>
+  <t key="js.position">Item {n}</t>
+  <t key="js.delete_position_q">Delete item?</t>
+  <t key="js.material_used">Material used</t>
+  <t key="js.no_material">– no material –</t>
+  <t key="js.other_ph">What exactly?</t>
+  <t key="js.quantity">Quantity / description</t>
+  <t key="js.quantity_ph">e.g. 2 pcs E27</t>
+  <t key="js.repair_minutes">Repair time (min)</t>
+  <t key="js.activity">Work done</t>
+  <t key="js.activity_ph">e.g. repaired socket in the basement and replaced bulb</t>
+  <t key="js.material_add">＋ Add material / minor repair</t>
+  <t key="js.material_hint">Nothing used and nothing repaired? Just confirm below.</t>
+  <t key="js.repair_total">Repair time in this job: {n} min (offset against the free allowance when finishing)</t>
+
+  <t key="js.confirm_next">Confirm &amp; continue</t>
+  <t key="js.confirm_next_n">Confirm &amp; continue ({n}/4)</t>
+  <t key="js.confirmed_next">✓ Confirmed – continue ({n}/4)</t>
+  <t key="js.progress">{n}/4 tabs confirmed</t>
+  <t key="js.need_reason">Please give a reason for: {list}</t>
+  <t key="js.need_photo">Photo required: please take a photo for: {list}</t>
+  <t key="js.need_winter">Please select an activity for every winter service entry or delete the entry.</t>
+  <t key="js.need_reading">Every reading needs a photo or a meter value.</t>
+  <t key="js.need_material">Every item needs material or repair time – or please delete it.</t>
+  <t key="js.transferring">Sending data …</t>
+  <t key="js.to_finish">Go to finish →</t>
+
+  <t key="js.changes">{n} change(s)</t>
+  <t key="js.changes_photos">{n} change(s), including {p} photo(s)</t>
+  <t key="js.state_sending">sending</t>
+  <t key="js.state_offline">no connection</t>
+  <t key="js.offline_why">{changes} have not reached the server yet ({state}). You can still finish – everything will be sent automatically.</t>
+  <t key="js.offline_why_none">The server cannot be reached right now. You can still finish – everything will be sent automatically.</t>
+  <t key="js.sum_tasks">Tasks: {done} done, {not_done} not done</t>
+  <t key="js.sum_winter">Winter service: {n} job(s)</t>
+  <t key="js.sum_winter_none">Winter service: no job</t>
+  <t key="js.sum_readings">Meter readings: {n}</t>
+  <t key="js.sum_readings_none">Meter readings: none</t>
+  <t key="js.sum_material">Material &amp; minor repairs: {n} item(s), {min} min</t>
+  <t key="js.sum_material_none">Material &amp; minor repairs: nothing</t>
+  <t key="js.sum_photos">Photos: {n}</t>
+  <t key="js.end_q">End the job now? This stops the time tracking.</t>
+  <t key="js.finalize_marked">Finish scheduled</t>
+  <t key="js.truth_at">Truthfulness confirmed at {time}. No more changes are possible.</t>
+  <t key="js.transfers">{n} transfer(s)</t>
+  <t key="js.transfers_photos">{n} transfer(s), including {p} photo(s)</t>
+  <t key="js.locked_sending">are being sent …</t>
+  <t key="js.locked_waiting">waiting for a connection.</t>
+  <t key="js.locked_then">The report will then be created automatically and stored in Nextcloud. You may close the app in the meantime.</t>
+  <t key="js.locked_then_nosync">The report will then be created automatically and stored in Nextcloud. You may close the app in the meantime, but it has to be opened once more while online.</t>
+  <t key="js.all_sent_protocol">✓ Everything sent – the report is being created.</t>
+  <t key="js.end_btn">■ End job / finish</t>
+  <t key="js.end_hint_offline">Only this click stops the time tracking (time on the phone).</t>
+  <t key="js.ended_at">Job ended at {time}.</t>
+  <t key="js.ended_at_dur">Job ended at {time} (duration {min} min).</t>
+  <t key="js.ended_wait">Job ended – ⏳ will be sent as soon as there is a connection.</t>
+  <t key="js.ended_wait_at">Job ended at {time} – ⏳ will be sent as soon as there is a connection.</t>
+
+  <t key="js.sync_rejected">⚠ {n} transfer(s) rejected: {msg}</t>
+  <t key="js.sync_pending">⏳ {changes} waiting to be sent …</t>
+  <t key="js.sync_pending_offline">⏳ {changes} waiting for a connection (saved offline)</t>
+  <t key="js.all_sent">✓ Everything sent</t>
+  <t key="js.start_rejected">The job started offline was rejected by the server: {msg}</t>
+  <t key="js.finalize_rejected" raw="1">The finish was rejected by the server: {msg}
+Please check and finish again.</t>
+  <t key="js.already_done">This job has already been finished.</t>
+  <t key="js.finalize_not_accepted">The finish scheduled without a connection was not accepted by the server. Please check the details and finish again.</t>
+
+  <t key="js.creating">⏳ Creating PDF report, storing it, sending e-mails …</t>
+  <t key="js.error">Error</t>
+  <t key="js.no_connection">No connection – please try again as soon as you are online.</t>
+
+  <v de="Schnee geräumt">Snow cleared</v>
+  <v de="Splitt/Salz gestreut">Grit/salt spread</v>
+  <v de="Kontrollgang – alles frei">Inspection round – all clear</v>
+  <v de="Sonstiges">Other</v>
+  <v de="Glühbirne / Leuchtmittel">Light bulb / lamp</v>
+  <v de="Filterkerze">Filter cartridge</v>
+  <v de="Streusalz">Road salt</v>
+  <v de="Allgemein">General</v>
+  <v de="Übertrag aus der Vorwoche">Carried over from last week</v>
+</language>

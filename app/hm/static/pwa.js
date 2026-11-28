@@ -20,6 +20,36 @@
     if (urls.length) window.HM_precache(urls);
   });
 
+  // Sprache umschalten (Flagge oben rechts): Cookie setzen, offline gespeicherte Seiten in der neuen
+  // Sprache neu laden lassen (sonst zeigte die App ohne Netz weiter die alte Sprache), dann neu laden.
+  async function setLang(code) {
+    const sw = 'serviceWorker' in navigator && navigator.serviceWorker.controller;
+    if (!navigator.onLine) { alert(window.t ? window.t('lang_offline') : 'offline'); return; }
+    const old = (document.cookie.match(/(?:^|; )hm_lang=([^;]*)/) || [])[1];
+    document.cookie = `hm_lang=${code}; path=${BASE || '/'}; max-age=31536000; samesite=lax`;
+    if (sw) {
+      const ok = await new Promise((resolve) => {
+        const ch = new MessageChannel();
+        const timer = setTimeout(() => resolve(true), 15000);   // dauert zu lange → trotzdem umschalten
+        ch.port1.onmessage = (e) => { clearTimeout(timer); resolve(!!(e.data && e.data.ok)); };
+        sw.postMessage({ type: 'relang' }, [ch.port2]);
+      });
+      if (!ok) {   // Server nicht erreichbar → alte Sprache behalten, damit Cache und Anzeige zusammenpassen
+        document.cookie = old ? `hm_lang=${old}; path=${BASE || '/'}; max-age=31536000; samesite=lax`
+          : `hm_lang=; path=${BASE || '/'}; max-age=0`;
+        alert(window.t ? window.t('lang_offline') : 'offline');
+        return;
+      }
+    }
+    location.reload();
+  }
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest && e.target.closest('[data-lang]');
+    if (b) { e.preventDefault(); const m = document.getElementById('langMenu'); if (m) m.open = false; setLang(b.dataset.lang); return; }
+    const m = document.getElementById('langMenu');   // Klick daneben schließt das Menü
+    if (m && m.open && !m.contains(e.target)) m.open = false;
+  });
+
   // Installieren: Android/Chrome liefert beforeinstallprompt, iOS braucht „Teilen → Zum Home-Bildschirm“
   let deferred = null;
   function installButton() { return document.getElementById('installBtn'); }

@@ -1,0 +1,279 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Sprachdatei der MitarbeiterInnen-Oberfläche (Referenz – alle anderen Sprachen folgen diesen Schlüsseln).
+  <t key="…">  Oberflächentext; {platzhalter} werden eingesetzt; einfaches Markup (<strong>, <a>) erlaubt.
+               Schlüssel „js.*“ werden zusätzlich an das JavaScript im Browser geliefert (nur reiner Text).
+               raw="1" erhält Zeilenumbrüche (für Hinweisfenster).
+  <v de="…">   Anzeige eines gespeicherten deutschen Werts (Winterdienst, Material, Bereiche).
+-->
+<language code="de" name="Deutsch" locale="de-DE" flag="de">
+
+  <!-- Allgemein -->
+  <t key="common.language">Sprache</t>
+  <t key="common.install">📲 App installieren</t>
+  <t key="common.switch">wechseln</t>
+  <t key="common.next">Weiter</t>
+  <t key="common.back">Zurück</t>
+  <t key="common.admin">Admin-Bereich</t>
+  <t key="common.carry">Übertrag</t>
+  <t key="common.min">{n} Min.</t>
+
+  <!-- Start / Anmeldung -->
+  <t key="start.login_title">Anmelden</t>
+  <t key="start.login_hint">Wer bist du? (Prototyp: Auswahl statt Login – wird im Audit-Log jedem Eintrag zugeordnet.)</t>
+  <t key="start.staff_label">MitarbeiterIn</t>
+  <t key="start.no_staff">Noch keine MitarbeiterInnen angelegt – bitte im <a href="{href}">Admin-Bereich</a> anlegen.</t>
+  <t key="start.hello">Hallo {name}</t>
+  <t key="start.ios_hint">📲 Als App installieren: unten auf <strong>Teilen</strong> tippen →
+    <strong>„Zum Home-Bildschirm“</strong>. Danach die App nur noch über das Symbol öffnen – dann klappt auch das Arbeiten ohne Netz.</t>
+  <t key="start.insecure">Diese Adresse ist nicht verschlüsselt (kein HTTPS). Installieren und Offline-Neuladen funktionieren nur über HTTPS.</t>
+  <t key="start.local_visits">Auf diesem Gerät gespeichert</t>
+  <t key="start.open_visits">Offene Einsätze</t>
+  <t key="start.locked_note">Protokoll erstellt, noch nicht beendet</t>
+  <t key="start.properties">Liegenschaften</t>
+  <t key="start.or_qr">Oder QR-Code am Objekt scannen.</t>
+  <t key="start.no_props">Noch keine Liegenschaften.</t>
+
+  <!-- Liegenschaft -->
+  <t key="property.title_alt">Titelbild {name}</t>
+  <t key="property.open_visit">Du hast hier einen offenen Einsatz (gestartet {when}).</t>
+  <t key="property.continue">Einsatz fortsetzen</t>
+  <t key="property.local_open">Auf diesem Gerät läuft hier ein Einsatz (gestartet <span class="when"></span>).</t>
+  <t key="property.start_note">Mit dem Start beginnt die Zeitmessung. Ohne Netz startet der Einsatz auf dem Gerät
+    und wird nachgeliefert (Startzeit = Uhrzeit des Handys).</t>
+  <t key="property.due_kw">Fällig in KW {kw}</t>
+  <t key="property.no_due">Keine fälligen Aufgaben.</t>
+  <t key="property.repairs">Kleinreparaturen: {text}</t>
+
+  <!-- Einsatz-Seite (Gerüst) -->
+  <t key="visit.not_found_title">Einsatz nicht gefunden</t>
+  <t key="visit.not_found_text">Dieser Einsatz ist auf diesem Gerät nicht gespeichert und der Server ist gerade nicht erreichbar.</t>
+  <t key="visit.install_hint">Tipp: Für zuverlässiges Offline-Arbeiten die App über das Browser-Menü „Zum Startbildschirm hinzufügen“ installieren und nur dort arbeiten.</t>
+  <t key="visit.tabs_label">Reiter</t>
+  <t key="visit.tab1">Aufgaben</t>
+  <t key="visit.tab2">Winter&#173;dienst</t>
+  <t key="visit.tab3">Zähler</t>
+  <t key="visit.tab4">Material</t>
+  <t key="visit.offline_title">Abschluss ohne Verbindung</t>
+  <t key="visit.offline_info">Das Protokoll (PDF) wird erstellt, gesperrt, in der Nextcloud abgelegt und per Mail verschickt, sobald alle Daten
+    beim Server angekommen sind. Ab jetzt sind keine Änderungen mehr möglich.</t>
+  <t key="visit.finish">Abschließen</t>
+  <t key="visit.reason_title">Nicht abgehakte Aufgaben</t>
+  <t key="visit.reason_text">Diese Aufgaben haben noch keinen Status. Sie werden als <strong>nicht erledigt</strong> markiert und rutschen in die nächste KW:</t>
+  <t key="visit.reason_placeholder">z. B. Zeit reichte nicht, Zugang versperrt …</t>
+  <t key="visit.mark_next">Markieren &amp; Weiter</t>
+
+  <!-- Abschluss / Zusammenfassung -->
+  <t key="summary.page_title">Abschluss {name}</t>
+  <t key="summary.h1">Abschluss: Zusammenfassung</t>
+  <t key="summary.not_ready">Noch nicht abschließbar:</t>
+  <t key="summary.back_visit">Zurück zum Einsatz</t>
+  <t key="summary.confirmed_at">bestätigt {time}</t>
+  <t key="summary.reason">Begründung: {reason}</t>
+  <t key="summary.comments">Kommentare</t>
+  <t key="summary.no_winter">Kein Einsatz.</t>
+  <t key="summary.meter_no">Nr. {number}</t>
+  <t key="summary.photo_only">nur Foto</t>
+  <t key="summary.no_readings">Keine Ablesung.</t>
+  <t key="summary.comment">Kommentar: {text}</t>
+  <t key="summary.nothing">Nichts angefallen.</t>
+  <t key="summary.contract">Vertragsrahmen</t>
+  <t key="summary.repair_time">Reparaturzeit</t>
+  <t key="summary.free_used">Davon frei</t>
+  <t key="summary.used_month">(im Monat bereits verbraucht: {n} Min.)</t>
+  <t key="summary.billable">Weiterberechenbar</t>
+  <t key="summary.signature">Ersetzt die handschriftliche Unterschrift. Danach wird das Protokoll erzeugt und gesperrt – Änderungen sind nicht mehr möglich.</t>
+  <t key="summary.create">Protokoll erstellen &amp; sichern</t>
+
+  <!-- Protokoll fertig -->
+  <t key="done.page_title">Protokoll {name}</t>
+  <t key="done.h1">Protokoll erfolgreich erstellt und gesichert</t>
+  <t key="done.storage">Ablage: {status}</t>
+  <t key="done.upload_pending">Die Nextcloud-Ablage wird automatisch nachgeholt, sobald sie erreichbar ist.</t>
+  <t key="done.end_hint">Erst dieser Klick stoppt die Zeitmessung für diese Liegenschaft.</t>
+
+  <!-- Meldungen -->
+  <t key="msg.aborted_title">Einsatz abgebrochen</t>
+  <t key="msg.aborted_text">Dieser Einsatz wurde im Admin-Bereich abgebrochen.</t>
+
+  <!-- Vertragsrahmen Kleinreparaturen -->
+  <t key="free.per_visit">Vertraglich inkludierte Kleinreparaturzeit: {n} Min. pro Einsatz, darüber hinaus berechenbar</t>
+  <t key="free.per_month">Vertraglich inkludierte Kleinreparaturzeit: {n} Min./Monat</t>
+  <t key="free.none">Keine inkludierte Kleinreparaturzeit – ab der 1. Minute kostenpflichtig</t>
+
+  <!-- Gründe, warum der Abschluss noch nicht geht -->
+  <t key="blocker.tab">Reiter {n} ({name}) ist noch nicht bestätigt</t>
+  <t key="blocker.no_status">Aufgabe „{title}“ hat noch keinen Status</t>
+  <t key="blocker.photo">Aufgabe „{title}“ braucht ein Foto</t>
+
+  <!-- Fehlermeldungen des Servers (erscheinen in der Übertragungsanzeige) -->
+  <t key="err.property_not_found">Liegenschaft nicht gefunden</t>
+  <t key="err.invalid_visit_id">Ungültige Einsatz-ID</t>
+  <t key="err.visit_other_property">Einsatz-ID gehört zu einer anderen Liegenschaft</t>
+  <t key="err.property_unknown">Liegenschaft unbekannt</t>
+  <t key="err.staff_unknown">MitarbeiterIn unbekannt</t>
+  <t key="err.visit_not_found">Einsatz nicht gefunden</t>
+  <t key="err.no_protocol">Einsatz hat noch kein Protokoll und kann nicht beendet werden</t>
+  <t key="err.locked">Einsatz ist abgeschlossen und gesperrt</t>
+  <t key="err.task_not_in_visit">Aufgabe gehört nicht zu diesem Einsatz</t>
+  <t key="err.reason_missing">Begründung fehlt</t>
+  <t key="err.meter_unknown">Zähler unbekannt</t>
+  <t key="err.minutes_invalid">Minuten ungültig</t>
+  <t key="err.empty_comment">Leerer Kommentar</t>
+  <t key="err.photo_size">Foto fehlt oder ist zu groß</t>
+  <t key="err.photo_checksum">Prüfsumme stimmt nicht – Übertragung beschädigt</t>
+  <t key="err.photo_invalid">Kein gültiges Bild</t>
+  <t key="err.truth">Bitte die Wahrheitsbestätigung anhaken</t>
+
+  <!-- ===================== Texte für JavaScript (js.*) ===================== -->
+  <t key="js.lang_offline">Die Sprache kann nur mit Netzverbindung umgestellt werden.</t>
+  <t key="js.visit">Einsatz</t>
+  <t key="js.started">gestartet {when}</t>
+  <t key="js.st_ended">beendet</t>
+  <t key="js.st_finalize">Abschluss vorgemerkt</t>
+  <t key="js.waiting_changes">⏳ {n} Änderung(en) warten auf Übertragung</t>
+  <t key="js.overview">Zur Übersicht</t>
+  <t key="js.truth">Alle Angaben wurden wahrheitsgemäß vor Ort geprüft.</t>
+
+  <!-- Liegenschaft: Start -->
+  <t key="js.start_btn">▶ Einsatz starten</t>
+  <t key="js.starting">Starte …</t>
+  <t key="js.stale">Offline-Stand vom {date} – die Aufgabenliste kann veraltet sein.</t>
+  <t key="js.offline_needs_app">Ohne Netz kann ein Einsatz nur in der installierten App (über HTTPS) gestartet werden. Bitte später erneut versuchen.</t>
+
+  <!-- Einsatz: Reiter -->
+  <t key="js.tab1">Hausmeister-Aufgaben</t>
+  <t key="js.tab2">Winterdienst &amp; Sondereinsätze</t>
+  <t key="js.tab3">Zählerstände</t>
+  <t key="js.tab4">Material &amp; Kleinreparaturen</t>
+  <t key="js.since">Einsatz seit {time} Uhr · {name}</t>
+  <t key="js.offline_started">offline gestartet</t>
+
+  <!-- Fotos -->
+  <t key="js.photo">Foto</t>
+  <t key="js.photo_take">Foto aufnehmen</t>
+  <t key="js.photo_remove">Foto entfernen</t>
+  <t key="js.photo_remove_q">Foto entfernen?</t>
+
+  <!-- Reiter 1: Aufgaben -->
+  <t key="js.no_tasks">Für diese KW sind keine Aufgaben fällig.</t>
+  <t key="js.carried_group">↑ Übertrag aus der Vorwoche</t>
+  <t key="js.from_last_week">aus Vorwoche</t>
+  <t key="js.photo_required">📷 Foto-Pflicht</t>
+  <t key="js.due">fällig {date}</t>
+  <t key="js.done">✓ Erledigt</t>
+  <t key="js.not_done">✗ Nicht erledigt / verschoben</t>
+  <t key="js.reason_required">Begründung (Pflicht)</t>
+  <t key="js.reason_ph">z. B. Zugang versperrt, Material fehlt …</t>
+  <t key="js.msg_box">💬 Kommunikationsbox</t>
+  <t key="js.msg_ph">Nachricht an die Objektleitung (geht sofort per E-Mail raus) …</t>
+  <t key="js.send">Senden</t>
+
+  <!-- Reiter 2: Winterdienst -->
+  <t key="js.winter_hint">Nur ausfüllen, wenn ein Einsatz nötig war – sonst einfach unten bestätigen.</t>
+  <t key="js.winter_entry">Einsatz {n}</t>
+  <t key="js.delete">Löschen</t>
+  <t key="js.delete_entry_q">Eintrag löschen?</t>
+  <t key="js.note_optional">Freitext (optional)</t>
+  <t key="js.winter_add">＋ Winterdienst / Sondereinsatz erfassen</t>
+  <t key="js.winter_info">Server-Zeitstempel werden automatisch erfasst. (GPS &amp; Wetter: in diesem Prototyp noch nicht aktiv.)</t>
+
+  <!-- Reiter 3: Zähler -->
+  <t key="js.no_meters">Für diese Liegenschaft sind keine Zähler hinterlegt.</t>
+  <t key="js.reading">Ablesung {n}</t>
+  <t key="js.delete_reading_q">Ablesung löschen?</t>
+  <t key="js.meter">Zähler</t>
+  <t key="js.meter_option">{name} (Nr. {number})</t>
+  <t key="js.reading_value">Zählerstand (optional, Foto genügt)</t>
+  <t key="js.reading_ph">z. B. 012345,6</t>
+  <t key="js.reading_add">＋ Zählerstand erfassen</t>
+  <t key="js.meter_comment">Kommentar zu den Zählern (z. B. defekte Plombe, schlecht zugänglich)</t>
+
+  <!-- Reiter 4: Material -->
+  <t key="js.contract">📄 Vertragsrahmen: </t>
+  <t key="js.position">Position {n}</t>
+  <t key="js.delete_position_q">Position löschen?</t>
+  <t key="js.material_used">Verbrauchtes Material</t>
+  <t key="js.no_material">– kein Material –</t>
+  <t key="js.other_ph">Was genau?</t>
+  <t key="js.quantity">Menge / Beschreibung</t>
+  <t key="js.quantity_ph">z. B. 2 Stück E27</t>
+  <t key="js.repair_minutes">Arbeitszeit Reparatur (Min.)</t>
+  <t key="js.activity">Tätigkeit</t>
+  <t key="js.activity_ph">z. B. Fassung im Keller repariert und Leuchtmittel getauscht</t>
+  <t key="js.material_add">＋ Material / Kleinreparatur erfassen</t>
+  <t key="js.material_hint">Nichts verbraucht und nichts repariert? Einfach unten bestätigen.</t>
+  <t key="js.repair_total">Reparaturzeit in diesem Einsatz: {n} Min. (Verrechnung mit dem Freikontingent im Abschluss)</t>
+
+  <!-- Navigation & Prüfung -->
+  <t key="js.confirm_next">Bestätigen &amp; Weiter</t>
+  <t key="js.confirm_next_n">Bestätigen &amp; Weiter ({n}/4)</t>
+  <t key="js.confirmed_next">✓ Bestätigt – Weiter ({n}/4)</t>
+  <t key="js.progress">{n}/4 Reiter bestätigt</t>
+  <t key="js.need_reason">Bitte Begründung angeben für: {list}</t>
+  <t key="js.need_photo">Foto-Pflicht: Bitte Foto aufnehmen für: {list}</t>
+  <t key="js.need_winter">Bitte bei jedem Winterdienst-Eintrag eine Tätigkeit auswählen oder den Eintrag löschen.</t>
+  <t key="js.need_reading">Jede Ablesung braucht ein Foto oder einen Zählerstand.</t>
+  <t key="js.need_material">Jede Position braucht Material oder Reparaturzeit – oder bitte löschen.</t>
+  <t key="js.transferring">Übertrage Daten …</t>
+  <t key="js.to_finish">Zum Abschluss →</t>
+
+  <!-- Abschluss ohne Verbindung -->
+  <t key="js.changes">{n} Änderung(en)</t>
+  <t key="js.changes_photos">{n} Änderung(en), davon {p} Foto(s)</t>
+  <t key="js.state_sending">Übertragung läuft</t>
+  <t key="js.state_offline">keine Verbindung</t>
+  <t key="js.offline_why">{changes} sind noch nicht beim Server ({state}). Du kannst trotzdem abschließen – alles wird automatisch nachgeliefert.</t>
+  <t key="js.offline_why_none">Der Server ist gerade nicht erreichbar. Du kannst trotzdem abschließen – alles wird automatisch nachgeliefert.</t>
+  <t key="js.sum_tasks">Aufgaben: {done} erledigt, {not_done} nicht erledigt</t>
+  <t key="js.sum_winter">Winterdienst: {n} Einsatz/Einsätze</t>
+  <t key="js.sum_winter_none">Winterdienst: kein Einsatz</t>
+  <t key="js.sum_readings">Zählerstände: {n}</t>
+  <t key="js.sum_readings_none">Zählerstände: keine</t>
+  <t key="js.sum_material">Material &amp; Kleinreparaturen: {n} Position(en), {min} Min.</t>
+  <t key="js.sum_material_none">Material &amp; Kleinreparaturen: nichts angefallen</t>
+  <t key="js.sum_photos">Fotos: {n}</t>
+  <t key="js.end_q">Einsatz jetzt beenden? Damit stoppt die Zeitmessung.</t>
+  <t key="js.finalize_marked">Abschluss vorgemerkt</t>
+  <t key="js.truth_at">Wahrheitsbestätigung um {time} Uhr. Änderungen sind nicht mehr möglich.</t>
+  <t key="js.transfers">{n} Übertragung(en)</t>
+  <t key="js.transfers_photos">{n} Übertragung(en), davon {p} Foto(s)</t>
+  <t key="js.locked_sending">werden gerade übertragen …</t>
+  <t key="js.locked_waiting">warten auf Verbindung.</t>
+  <t key="js.locked_then">Danach wird das Protokoll automatisch erstellt und in der Nextcloud abgelegt. Die App darf dafür geschlossen werden.</t>
+  <t key="js.locked_then_nosync">Danach wird das Protokoll automatisch erstellt und in der Nextcloud abgelegt. Die App darf dafür geschlossen werden, muss aber mit Netz noch einmal geöffnet werden.</t>
+  <t key="js.all_sent_protocol">✓ Alles übertragen – das Protokoll wird erstellt.</t>
+  <t key="js.end_btn">■ Einsatz beenden / Abschließen</t>
+  <t key="js.end_hint_offline">Erst dieser Klick stoppt die Zeitmessung (Uhrzeit des Handys).</t>
+  <t key="js.ended_at">Einsatz beendet um {time} Uhr.</t>
+  <t key="js.ended_at_dur">Einsatz beendet um {time} Uhr (Dauer {min} Min.).</t>
+  <t key="js.ended_wait">Einsatz beendet – ⏳ wird übertragen, sobald Verbindung besteht.</t>
+  <t key="js.ended_wait_at">Einsatz beendet um {time} Uhr – ⏳ wird übertragen, sobald Verbindung besteht.</t>
+
+  <!-- Übertragungsanzeige -->
+  <t key="js.sync_rejected">⚠ {n} Übertragung(en) abgelehnt: {msg}</t>
+  <t key="js.sync_pending">⏳ {changes} warten auf Übertragung …</t>
+  <t key="js.sync_pending_offline">⏳ {changes} warten auf Verbindung (offline gespeichert)</t>
+  <t key="js.all_sent">✓ Alles übertragen</t>
+  <t key="js.start_rejected">Der offline gestartete Einsatz wurde vom Server abgelehnt: {msg}</t>
+  <t key="js.finalize_rejected" raw="1">Der Abschluss wurde vom Server abgelehnt: {msg}
+Bitte prüfen und erneut abschließen.</t>
+  <t key="js.already_done">Dieser Einsatz ist bereits abgeschlossen.</t>
+  <t key="js.finalize_not_accepted">Der ohne Verbindung vorgemerkte Abschluss wurde vom Server nicht angenommen. Bitte die Angaben prüfen und erneut abschließen.</t>
+
+  <!-- Abschluss-Seite -->
+  <t key="js.creating">⏳ Erzeuge PDF-Protokoll, lege es ab, versende E-Mails …</t>
+  <t key="js.error">Fehler</t>
+  <t key="js.no_connection">Keine Verbindung – bitte erneut versuchen, sobald Netz da ist.</t>
+
+  <!-- Gespeicherte Werte: Deutsch = Original, hier nur der Vollständigkeit halber -->
+  <v de="Schnee geräumt">Schnee geräumt</v>
+  <v de="Splitt/Salz gestreut">Splitt/Salz gestreut</v>
+  <v de="Kontrollgang – alles frei">Kontrollgang – alles frei</v>
+  <v de="Sonstiges">Sonstiges</v>
+  <v de="Glühbirne / Leuchtmittel">Glühbirne / Leuchtmittel</v>
+  <v de="Filterkerze">Filterkerze</v>
+  <v de="Streusalz">Streusalz</v>
+  <v de="Allgemein">Allgemein</v>
+  <v de="Übertrag aus der Vorwoche">Übertrag aus der Vorwoche</v>
+</language>

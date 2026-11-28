@@ -178,7 +178,9 @@ with sync_playwright() as pw:
 
     step("Einsatz beenden → Zeitmessung stoppt")
     page.click("text=Einsatz beenden")
-    expect(page.locator(".notice")).to_contain_text("Einsatz beendet")
+    # erst die vom Server neu geladene Seite nennt die Dauer (der Zwischenstand „wird übertragen“ nicht)
+    expect(page.locator(".notice", has_text="Dauer")).to_contain_text("Einsatz beendet")
+    page.wait_for_load_state()
 
     step("Gesperrt? Schreibversuch muss 409 liefern")
     status = page.evaluate(f"""fetch('{BASE}/api/e/{vid}/meter-comment', {{method:'PUT', headers:{{'Content-Type':'application/json'}}, body: JSON.stringify({{text:'nachträglich'}})}}).then(r => r.status)""")

@@ -7,9 +7,10 @@ const BASE = self.location.pathname.replace(/\/sw\.js$/, '');
 self.HM_BASE = BASE;
 importScripts(BASE + '/static/outbox.js');
 
-const CACHE = 'hm-v3' + BASE;
+const CACHE = 'hm-v4' + BASE;
 const ASSETS = ['/static/app.css', '/static/outbox.js', '/static/visit.js', '/static/pwa.js', '/static/icon.svg',
-  '/static/icon-192.png', '/manifest.webmanifest'].map((p) => BASE + p);
+  '/static/icon-192.png', '/static/flags/de.svg', '/static/flags/gb.svg', '/static/flags/ro.svg',
+  '/manifest.webmanifest'].map((p) => BASE + p);
 // Seiten: Fehler hier dürfen die Installation nicht verhindern (z. B. Login nötig)
 const PAGES = ['/', '/offline/einsatz'].map((p) => BASE + p);
 const SHELL = BASE + '/offline/einsatz';
@@ -38,15 +39,40 @@ self.addEventListener('message', (e) => {
     e.waitUntil(caches.open(CACHE).then((c) => Promise.allSettled(m.urls
       .filter((u) => typeof u === 'string' && u.startsWith(BASE + '/'))
       .map((u) => fetch(u, { credentials: 'same-origin' }).then((r) => { if (r.ok && !r.redirected) return c.put(u, r); })))));
+  } else if (m.type === 'relang') {
+    // Sprache gewechselt (Cookie ist schon gesetzt): alle gespeicherten Seiten in der neuen Sprache neu holen.
+    // Nur wenn der Server erreichbar ist – sonst bleibt alles, wie es ist (Antwort ok:false).
+    const reply = (ok) => { if (e.ports && e.ports[0]) e.ports[0].postMessage({ ok }); };
+    e.waitUntil(relang().then(reply, () => reply(false)));
   } else if (m.type === 'flush') {
     e.waitUntil(Outbox.flush());
   }
 });
 
+async function relang() {
+  const probe = await fetch(BASE + '/healthz', { cache: 'no-store' }).catch(() => null);
+  if (!probe || !probe.ok) return false;
+  const c = await caches.open(CACHE);
+  const pages = (await c.keys()).map((r) => new URL(r.url)).filter((u) => {
+    const p = u.pathname.slice(BASE.length);
+    return u.pathname.startsWith(BASE + '/') && !p.startsWith('/static/') && !p.startsWith('/title/') && p !== '/manifest.webmanifest';
+  }).map((u) => u.origin + u.pathname);
+  for (const p of PAGES) if (!pages.includes(location.origin + p)) pages.push(location.origin + p);
+  await Promise.allSettled(pages.map(async (u) => {
+    const r = await fetch(u, { credentials: 'same-origin', cache: 'no-store' });
+    if (r.ok && !r.redirected) await c.put(u, r);
+    else if (r.status === 404 || r.redirected) await c.delete(u);   // z. B. Einsatz inzwischen abgeschlossen
+  }));
+  return true;
+}
+
 function offlinePage() {
   return new Response('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
-    + '<h1>Offline</h1><p>Diese Seite war noch nicht offline gespeichert. Bitte einmal mit Netz öffnen.</p>'
-    + `<p><a href="${BASE}/">Zur Übersicht</a></p>`, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+    + '<h1>Offline</h1>'
+    + '<p lang="de">Diese Seite war noch nicht offline gespeichert. Bitte einmal mit Netz öffnen.</p>'
+    + '<p lang="en">This page has not been saved for offline use yet. Please open it once while online.</p>'
+    + '<p lang="ro">Această pagină nu a fost încă salvată pentru utilizare offline. Te rugăm să o deschizi o dată cu internet.</p>'
+    + `<p><a href="${BASE}/">Übersicht · Overview · Prezentare generală</a></p>`, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
 }
 
 self.addEventListener('fetch', (e) => {

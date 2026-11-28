@@ -1,21 +1,21 @@
 {% extends "base.html" %}
-{% block title %}Protokoll {{ p.name }}{% endblock %}
+{% block title %}{{ t('done.page_title', name=p.name) }}{% endblock %}
 {% block content %}
 <div class="card" style="text-align:center">
   <div class="big-ok">✅</div>
-  <h1>Protokoll erfolgreich erstellt und gesichert</h1>
+  <h1>{{ t('done.h1') }}</h1>
   <p class="muted">{{ p.name }} · {{ v.pdf_filename }}</p>
-  <p class="small">Ablage: {{ v.upload_status or '–' }}<br>SHA-256: <code>{{ v.pdf_sha256[:24] }}…</code></p>
-  {% if v.upload_pending %}<p class="notice small">Die Nextcloud-Ablage wird automatisch nachgeholt, sobald sie erreichbar ist.</p>{% endif %}
+  <p class="small">{{ t('done.storage', status=v.upload_status or '–') }}<br>SHA-256: <code>{{ v.pdf_sha256[:24] }}…</code></p>
+  {% if v.upload_pending %}<p class="notice small">{{ t('done.upload_pending') }}</p>{% endif %}
   {% if v.status == 'locked' %}
     <p class="notice" id="endPending" hidden></p>
     <form method="post" action="{{ B }}/e/{{ v.id }}/ende" id="endForm">
-      <button class="btn primary block" type="submit">■ Einsatz beenden / Abschließen</button>
+      <button class="btn primary block" type="submit">{{ t('js.end_btn') }}</button>
     </form>
-    <p class="small muted">Erst dieser Klick stoppt die Zeitmessung für diese Liegenschaft.</p>
+    <p class="small muted">{{ t('done.end_hint') }}</p>
   {% else %}
-    <p class="notice">Einsatz beendet um {{ v.ended_at|time }} Uhr (Dauer {{ ((v.ended_at - v.started_at).total_seconds() / 60)|round|int }} Min.).</p>
-    <a class="btn block" href="{{ B }}/">Zur Übersicht</a>
+    <p class="notice">{{ t('js.ended_at_dur', time=v.ended_at|time, min=((v.ended_at - v.started_at).total_seconds() / 60)|round|int) }}</p>
+    <a class="btn block" href="{{ B }}/">{{ t('js.overview') }}</a>
   {% endif %}
 </div>
 {% endblock %}
@@ -28,10 +28,10 @@
   const form = document.getElementById('endForm');
   if (!form) return;
   const note = document.getElementById('endPending');
-  const fmt = (ms) => new Date(ms).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  const fmt = (ms) => new Date(ms).toLocaleTimeString(window.HM_LOCALE, { hour: '2-digit', minute: '2-digit' });
   function waiting(ms) {
     form.hidden = true; note.hidden = false;
-    note.textContent = `Einsatz beendet${ms ? ' um ' + fmt(ms) + ' Uhr' : ''} – ⏳ wird übertragen, sobald Verbindung besteht.`;
+    note.textContent = ms ? t('ended_wait_at', { time: fmt(ms) }) : t('ended_wait');
   }
   const items = await Outbox.pending(VID);
   if (items.kinds.includes('end')) waiting(null);

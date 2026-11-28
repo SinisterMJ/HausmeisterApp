@@ -71,14 +71,13 @@ FREE_MODES = {
 }
 
 
-def free_text(p: Property) -> str:
+def free_text(p: Property, lang: str = "de") -> str:
+    from . import i18n
     if p.free_note:
         return p.free_note
-    if p.free_mode == "per_visit":
-        return f"Vertraglich inkludierte Kleinreparaturzeit: {p.free_minutes} Min. pro Einsatz, darüber hinaus berechenbar"
-    if p.free_mode == "per_month":
-        return f"Vertraglich inkludierte Kleinreparaturzeit: {p.free_minutes} Min./Monat"
-    return "Keine inkludierte Kleinreparaturzeit – ab der 1. Minute kostenpflichtig"
+    if p.free_mode in ("per_visit", "per_month"):
+        return i18n.text(lang, f"free.{p.free_mode}", n=p.free_minutes)
+    return i18n.text(lang, "free.none")
 
 
 @dataclass
