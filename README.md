@@ -1,0 +1,245 @@
+# Hausmeister-App (Prototyp)
+
+Digitale Hausmeister-Dokumentation & Nachweis-App (PWA).
+FastAPI + PostgreSQL in Docker Compose, Web-App fürs Handy mit Offline-Foto-Puffer.
+
+**Enthalten:** Liegenschaften (Titelbild, Freikontingent, QR-Code), Segmente,
+Aufgaben mit Intervallen, Saison und Foto-Pflicht, Laufweg-Reihenfolge, Übertrag aus der Vorwoche,
+Zähler, die 4 Pflicht-Reiter mit „Bestätigen & Weiter“, Kommentar-Mail, Abschluss in 3 Schritten,
+gesperrtes PDF (2-Spalten-Fotoraster, SHA-256), Nextcloud-Upload mit RFC-3161-Zeitstempel, anonyme CSV, Audit-Log
+mit Server- und Gerätezeit.
+
+**Bewusst noch nicht drin:** Rollen/Rechtematrix (es gibt nur eine Namensauswahl), GPS, Wetter,
+APK/Store-App, Zähler-OCR, Drag & Drop (Sortieren per ↑/↓).
+
+## Schnellstart
+
+```bash
+cp .env.example .env        # BASE_URL, Passwörter, COMPANY_NAME, NOTIFY_EMAIL, später Nextcloud/SMTP eintragen
+docker compose up -d --build
+```
+
+Danach erreichbar unter:
+- `http://<server>:8000/` – Ansicht für MitarbeiterInnen
+- `http://<server>:8000/admin` – Stammdaten, Einsätze, Mail-Log, CSV
+
+Beim ersten Start legt `SEED_DEMO=true` die „Musterstraße 12“ an. Sie enthält 2 MitarbeiterInnen,
+7 Aufgaben (davon eine mit Übertrag, eine einmalige überfällige und eine saisonal pausierte),
+2 Zähler und 30 Min./Monat Freikontingent.
+
+Ohne SMTP- und Nextcloud-Daten läuft alles lokal:
+- Mails landen im **Admin → Mail-Log**.
+- PDFs und CSVs liegen im Volume `appdata` unter `/data/exports` und sind im Admin-Bereich herunterladbar.
+
+## Ablauf (MitarbeiterIn)
+
+1. Name wählen, Liegenschaft öffnen (Liste oder QR-Code) und **Einsatz starten**. Damit beginnt die Zeitmessung.
+2. Die 4 Reiter abarbeiten. Ist nichts angefallen, genügt ein Klick auf **Bestätigen & Weiter**.
+   In Reiter 1 braucht jede Aufgabe einen Status. Nicht abgehakte Aufgaben werden per Dialog
+   mit Begründung als „nicht erledigt“ markiert und rutschen in die nächste KW.
+3. **Zum Abschluss**: Zusammenfassung prüfen und den Wahrheits-Haken setzen. Dann werden das PDF
+   erzeugt und gesperrt, mit Zeitstempel in die Nextcloud hochgeladen und die Mail mit der Abrechnungs-Gegenüberstellung versendet.
+4. **Einsatz beenden**: Erst dieser Klick stoppt die Zeit und schreibt die CSV.
+
+## Offline & Fotos
+
+Jede Änderung und jedes Foto geht zuerst in eine **Outbox in IndexedDB** und wird der Reihe nach
+an den Server geschickt. Ohne Netz bleibt alles liegen und wird automatisch nachgeliefert, sobald
+die Verbindung zurück ist. Auslöser sind das `online`-Event, das Zurückholen der App in den
+Vordergrund und ein Timer alle 20 s.
+
+- Fotos werden im Browser auf maximal 2000 px verkleinert (ca. 100–500 KB) und mit SHA-256 versehen.
+  Der Server prüft die Prüfsumme und antwortet bei Abweichung mit 422.
+- Alle Endpunkte arbeiten mit Client-UUIDs und sind idempotent. Eine Wiederholung erzeugt also
+  nichts doppelt.
+- Ein lokaler Snapshot plus Service Worker sorgt dafür, dass der Einsatz auch nach einem Reload
+  ohne Netz weiterläuft. Voraussetzung: Die Seite wurde einmal mit Netz geöffnet.
+- Abschließen geht erst, wenn die Outbox leer ist.
+- Im Audit-Log (Admin → Einsatz) steht pro Aktion **Server-Zeit** und **Gerätezeit**.
+
+**Wichtig fürs Handy:** Service Worker (Offline-Reload) und `crypto.subtle` (Foto-Prüfsumme im
+Browser) gibt es nur über **HTTPS** oder `localhost`. Über `http://192.168.x.x` funktioniert die
+Outbox trotzdem, nur Offline-Reload und Client-Prüfsumme fallen weg (der Server hasht dann selbst).
+Zum Testen bietet sich z. B. `tailscale serve`, `cloudflared tunnel` oder ein Reverse Proxy mit
+echter Domain an.
+
+## Hinter nginx unter einem Unterpfad (z. B. `/hausmeister`)
+
+In `.env`:
+
+```env
+BASE_PATH=/hausmeister
+BASE_URL=https://mydomain.example/hausmeister
+APP_BIND=127.0.0.1          # nur wenn nginx auf demselben Rechner läuft
+APP_PASSWORD=...            # Pflicht, sobald die App aus dem Internet erreichbar ist
+ADMIN_PASSWORD=...
+```
+
+In der nginx-Konfiguration (`upstream` im `http`-Block, `location` im `server`-Block mit TLS):
+
+```nginx
+upstream hausmeister {
+    server 127.0.0.1:8000;          # bzw. LAN-IP des Rechners mit docker compose
+}
+
+location = /hausmeister {
+    return 301 /hausmeister/;
+}
+location /hausmeister/ {
+    proxy_pass         http://hausmeister;   # OHNE Slash am Ende: Pfad bleibt /hausmeister/...
+    proxy_set_header   Host               $host;
+    proxy_set_header   X-Real-IP          $remote_addr;
+    proxy_set_header   X-Forwarded-For    $proxy_add_x_forwarded_for;
+    proxy_set_header   X-Forwarded-Proto  $scheme;
+    proxy_set_header   Connection         "";   # kein "upgrade" an uvicorn weiterreichen
+    client_max_body_size 20m;
+    proxy_read_timeout 120s;                     # PDF-Erzeugung mit vielen Fotos
+}
+```
+
+Wichtig:
+- **Kein Slash am Ende von `proxy_pass`.** Die App erwartet den vollen Pfad inklusive `/hausmeister`.
+  Mit `http://hausmeister/` würde nginx das Präfix abschneiden.
+- **Die `proxy_set_header`-Zeilen müssen in der Location wiederholt werden.** Sobald eine Location
+  eigene `proxy_set_header` hat, erbt sie keine von der Server-Ebene mehr.
+- **Cookies und Offline-Speicher sind auf den Pfad beschränkt:** Cookies gelten nur für
+  `/hausmeister`, IndexedDB und Service-Worker-Cache tragen das Präfix im Namen.
+
+## Ablage in Nextcloud
+
+PDFs und CSVs werden per WebDAV in eine Nextcloud hochgeladen, jeweils mit RFC-3161-Zeitstempel.
+Ist die Nextcloud nicht konfiguriert, bleiben die Dateien nur lokal.
+
+1. In der Nextcloud einen **eigenen Benutzer** anlegen, z. B. `hausmeister-app` (Benutzer → Neues
+   Konto). Bei Bedarf ein Speicherkontingent setzen. Die App bekommt so keinen Zugriff auf deine
+   eigenen Dateien.
+2. Als dieser Benutzer anmelden → Persönliche Einstellungen → **Sicherheit** → **App-Passwort
+   erstellen**.
+3. In der `.env`:
+   ```env
+   NEXTCLOUD_URL=https://mydomain.example/nextcloud
+   NEXTCLOUD_USER=hausmeister-app
+   NEXTCLOUD_APP_PASSWORD=xxxxx-xxxxx-xxxxx-xxxxx-xxxxx
+   ```
+4. **Admin → Nextcloud testen.** Damit wird der Ordner `Hausmeister-App` angelegt.
+5. Den Ordner `Hausmeister-App` vom Benutzer `hausmeister-app` aus mit den Personen **teilen**, die die Protokolle lesen sollen
+   (lesend reicht).
+
+Struktur: `Hausmeister-App/Protokolle/<Liegenschaft>/JJJJMMTT_….pdf` und
+`Hausmeister-App/Arbeitszeiten_Liegenschaften/JJJJMMTT_….csv`. Die CSV wird bei jedem Einsatzende
+überschrieben.
+
+**Laufen Nextcloud und App im selben Compose:** nginx bekommt im gemeinsamen Netz die öffentliche
+Adresse als Alias. So erreicht die App `https://mydomain.example/nextcloud` intern über
+nginx, mit gültigem Zertifikat und ohne Umweg über den Router:
+```yaml
+  nginx:
+    networks:
+      proxy-net:
+        aliases: [mydomain.example]
+```
+
+### Zeitstempel (RFC 3161)
+
+Vor jedem Nextcloud-Upload holt die App einen RFC-3161-Zeitstempel für genau diese Datei und lädt
+ihn als `<dateiname>.tsr` in denselben Ordner (`bericht.pdf` → `bericht.pdf.tsr`). An den
+Zeitstempeldienst (TSA) geht nur der SHA-256 der Datei, die Datei selbst verlässt den Server nicht.
+Jede Antwort wird vor dem Upload geprüft (Status, Hash, Nonce, `openssl ts -verify`). Eine
+ungeprüfte `.tsr` wird nie hochgeladen.
+
+- Standard ist der kostenlose DigiCert-Dienst (`http://timestamp.digicert.com`). Er ist **nicht
+  eIDAS-qualifiziert**. Für einen qualifizierten Anbieter ändern sich nur `TSA_URL` und ggf.
+  `TSA_USERNAME`/`TSA_PASSWORD`.
+- HTTP ohne TLS ist in Ordnung: Die Antwort ist selbst signiert.
+- `TSA_REQUIRED=true` (Standard): Ohne gültigen Zeitstempel wird nichts in die Nextcloud geladen.
+  Der Fehler steht im Einsatz (Admin → Einsatz), **Upload wiederholen** versucht es erneut.
+  Mit `false` wird das Original trotzdem hochgeladen und der Stempel beim nächsten Upload
+  nachgeholt (er belegt dann den späteren Zeitpunkt).
+- Die `.tsr` zu PDFs bleibt in `/data/exports/pdf/` neben dem PDF liegen. Scheitert nur ihr Upload,
+  verwendet **Upload wiederholen** sie erneut, statt neu zu stempeln.
+- Die CSV wird bei jedem Einsatzende neu geschrieben und deshalb jedes Mal neu gestempelt.
+  Die Nextcloud-Versionierung behält ältere Paare.
+- Jeder Stempel steht im Log (`docker compose logs app | grep hm.timestamping`) mit Dateiname,
+  SHA-256, genTime, Seriennummer und TSA-URL, bei PDFs zusätzlich im Audit-Log des Einsatzes.
+- FreeTSA als Fallback (`TSA_FALLBACK_URLS=https://freetsa.org/tsr`) hat eine eigene CA, die nicht
+  im System-Truststore liegt. Dafür das System-Bündel und FreeTSAs `cacert.pem` zu einer Datei
+  zusammenfügen (`cat /etc/ssl/certs/ca-certificates.crt freetsa-cacert.pem > tsa-ca.pem`), diese
+  per zusätzlichem Volume in den Container einbinden (z. B. `./tsa-ca.pem:/etc/hm/tsa-ca.pem:ro` in
+  `docker-compose.yml`) und `TSA_CA_FILE=/etc/hm/tsa-ca.pem` setzen.
+
+Alle Variablen mit Standardwerten stehen in `.env.example` (Abschnitt „Zeitstempel“).
+
+**Prüfen**, z. B. nach dem Download aus der Nextcloud:
+```bash
+# Gültigkeit prüfen, erwartete Ausgabe: "Verification: OK"
+openssl ts -verify -data bericht.pdf -in bericht.pdf.tsr -CAfile /etc/ssl/certs/ca-certificates.crt
+
+# Inhalt anzeigen: Zeitpunkt, Seriennummer, Hash, Nonce
+openssl ts -reply -in bericht.pdf.tsr -text
+
+# Gleiche Prüfung über das Modul (im Container)
+docker compose exec app python -m hm.timestamping verify /data/exports/pdf/bericht.pdf /data/exports/pdf/bericht.pdf.tsr
+```
+Eine veränderte Datei ergibt `Verification: FAILED … message imprint mismatch`. Meldet die Prüfung
+`unable to get local issuer certificate`, fehlt ein Zwischenzertifikat. Den Aussteller zeigt
+`openssl ts -reply -in x.tsr -token_out | openssl pkcs7 -inform DER -print_certs -noout`. Dieses
+Zertifikat herunterladen und `TSA_UNTRUSTED_FILE` darauf setzen. DigiCert liefert die Kette derzeit
+mit, das war bei der Einrichtung nicht nötig. Ist das TSA-Zertifikat irgendwann abgelaufen, alte
+Stempel mit `-attime <Unix-Zeit des genTime>` prüfen.
+
+## Dateinamen & CSV
+
+- PDF: `JJJJMMTT_Name-der-Liegenschaft.pdf`. Weitere Einsätze am selben Tag bekommen `_2`, `_3` usw.
+- CSV: `JJJJMMTT_Name-der-Liegenschaft.csv` mit allen abgeschlossenen Einsätzen dieses Tages.
+  Die Datei wird bei jedem Einsatzende neu geschrieben und in der Nextcloud ersetzt. Spalten:
+  `Datum;Liegenschaft;Startzeit;Endzeit;Dauer_Minuten;Status`, **ohne Namen oder IDs**.
+
+## Freikontingent Kleinreparaturen
+
+| Modus | Rechnung |
+|---|---|
+| 0 Min. | alles berechenbar |
+| pro Einsatz | Reparaturminuten minus Freiminuten |
+| pro Monat | Minuten aller gesperrten oder beendeten Einsätze des Kalendermonats werden vorher abgezogen |
+
+Das Ergebnis steht im PDF und in der Mail („WEITERBERECHENBAR AN KUNDiNNEN“).
+
+## Wiederholungslogik
+
+- Die KW-Ansicht (Mo–So) zeigt alles, was in dieser Woche fällig ist.
+- Tagesintervalle zeigen die letzte Fälligkeit bis heute.
+- **Übertrag:** Ist die letzte Fälligkeit vor dieser Woche nicht erledigt, landet die Aufgabe ganz
+  oben (grün markiert). Das gilt für einmalige Aufgaben und für Intervalle ab einer Woche, aber erst
+  ab dem Anlagedatum der Aufgabe.
+- Saisonfenster funktionieren auch über den Jahreswechsel (z. B. Nov–Feb).
+
+## Tests
+
+```bash
+pip install playwright httpx pillow && playwright install chromium
+# frische DB mit SEED_DEMO=true, App auf :8000
+BASE_URL=http://127.0.0.1:8000 python tests/e2e_browser.py      # kompletter Durchlauf inkl. Offline-Phase
+BASE_URL=http://127.0.0.1:8000 python tests/api_second_visit.py # 2. Einsatz: Monatskontingent, _2.pdf, CSV
+python tests/timestamping_local_tsa.py   # Zeitstempel offline gegen lokale Test-TSA (braucht openssl, asn1crypto, httpx)
+```
+
+## Ohne Docker entwickeln
+
+```bash
+cd app && pip install -r requirements.txt
+DATABASE_URL=postgresql+psycopg://user:pw@localhost:5432/hausmeister DATA_DIR=./data uvicorn hm.main:root --reload
+```
+
+## Struktur
+
+```
+app/hm/main.py        Routen (MitarbeiterInnen, Einsatz-API, Admin)
+app/hm/models.py      Datenmodell (Tabellen werden beim Start angelegt, keine Migrationen)
+app/hm/schedule.py    Intervalle, Saison, Übertrag
+app/hm/services.py    Einsatz-Logik, PDF, Abschluss, CSV
+app/hm/nextcloud.py   Nextcloud-Upload (WebDAV) inkl. .tsr
+app/hm/timestamping.py RFC-3161-Zeitstempel (DigiCert), Prüfung per openssl
+app/hm/mailer.py      SMTP bzw. Mail-Log
+app/hm/static/        outbox.js (Offline-Puffer), visit.js (4 Reiter), sw.js, CSS
+app/hm/templates/     Jinja-Templates inkl. pdf.html (WeasyPrint)
+```

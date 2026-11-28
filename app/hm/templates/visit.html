@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Einsatz {{ p.name }}{% endblock %}
+{% block content %}
+<div class="hero">
+  {% if p.title_image %}<img src="{{ B }}/title/{{ p.id }}" alt="Titelbild {{ p.name }}" style="max-height:140px">{% endif %}
+  <div class="cap"><strong>{{ p.name }}</strong> · <span class="muted small">Einsatz seit {{ v.started_at|time }} Uhr · {{ v.staff_name }}</span>
+    <br><span class="small muted" id="progress"></span></div>
+</div>
+<p class="notice small" id="installHint" hidden>Tipp: Für zuverlässiges Offline-Arbeiten die App über das Browser-Menü „Zum Startbildschirm hinzufügen“ installieren und nur dort arbeiten.</p>
+<nav class="tabs" aria-label="Reiter">
+  <button type="button" data-tab="1"><span class="n">1/4</span>Aufgaben</button>
+  <button type="button" data-tab="2"><span class="n">2/4</span>Winter&shy;dienst</button>
+  <button type="button" data-tab="3"><span class="n">3/4</span>Zähler</button>
+  <button type="button" data-tab="4"><span class="n">4/4</span>Material</button>
+</nav>
+<div id="sync" class="sync">…</div>
+<section class="tabpane" id="tab1"></section>
+<section class="tabpane" id="tab2"></section>
+<section class="tabpane" id="tab3"></section>
+<section class="tabpane" id="tab4"></section>
+<div class="bottombar">
+  <button type="button" class="btn primary block" id="confirmBtn">Bestätigen & Weiter</button>
+  <p style="margin:8px 0 0"><button type="button" class="btn primary block" id="finishBtn" hidden>Zum Abschluss →</button></p>
+</div>
+<dialog id="reasonDlg">
+  <h2>Nicht abgehakte Aufgaben</h2>
+  <p>Diese Aufgaben haben noch keinen Status. Sie werden als <strong>nicht erledigt</strong> markiert und rutschen in die nächste KW:</p>
+  <ul class="list"></ul>
+  <label>Begründung (Pflicht)</label>
+  <textarea placeholder="z. B. Zeit reichte nicht, Zugang versperrt …"></textarea>
+  <div class="row" style="margin-top:12px">
+    <button type="button" class="btn cancel">Zurück</button>
+    <button type="button" class="btn primary ok">Markieren & Weiter</button>
+  </div>
+</dialog>
+{% endblock %}
+{% block scripts %}
+<script>window.HM_STATE = {{ state_json|safe }};</script>
+<script src="{{ B }}/static/outbox.js"></script>
+<script src="{{ B }}/static/visit.js"></script>
+{% endblock %}

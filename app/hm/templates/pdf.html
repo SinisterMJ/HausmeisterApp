@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8">
+<style>
+  @page { size: A4; margin: 16mm 14mm 18mm 14mm;
+    @bottom-left { content: "Protokoll-ID {{ visit.id }}"; font-family: "DejaVu Sans", sans-serif; font-size: 7pt; color: #777; }
+    @bottom-right { content: "Seite " counter(page) " von " counter(pages); font-family: "DejaVu Sans", sans-serif; font-size: 7pt; color: #777; } }
+  body { font-family: "DejaVu Sans", "Liberation Sans", Arial, sans-serif; font-size: 9.5pt; color: #1d2a26; }
+  h1 { font-size: 15pt; margin: 0 0 2mm; } h2 { font-size: 11.5pt; margin: 6mm 0 2mm; padding-bottom: 1mm; border-bottom: 1.2pt solid #1f6f5c; color: #1f6f5c; }
+  h3 { font-size: 9.5pt; margin: 3mm 0 1mm; color: #555; text-transform: uppercase; letter-spacing: .03em; }
+  .head { display: flex; gap: 6mm; align-items: flex-start; }
+  .head img { width: 45mm; height: 30mm; object-fit: cover; border-radius: 2mm; }
+  table { width: 100%; border-collapse: collapse; } td, th { padding: 1.2mm 1.5mm; border-bottom: .4pt solid #ddd; vertical-align: top; text-align: left; }
+  th { font-size: 8pt; color: #666; }
+  .meta td:first-child { width: 42mm; color: #555; }
+  .item { margin: 2mm 0 1mm; page-break-inside: avoid; }
+  .st-done { color: #1f6f5c; font-weight: bold; } .st-not { color: #b4531a; font-weight: bold; }
+  .carry { background: #e6f6dc; padding: 0 1.5mm; border-radius: 1mm; font-size: 8pt; }
+  .confirm { font-size: 8pt; color: #666; float: right; font-weight: normal; }
+  .grid { display: flex; flex-wrap: wrap; gap: 3mm; margin: 1.5mm 0 3mm; }
+  .grid .ph { width: 85mm; height: 64mm; page-break-inside: avoid; border: .4pt solid #ccc; background: #f4f4f4;
+    display: flex; align-items: center; justify-content: center; }
+  .grid .ph img { max-width: 85mm; max-height: 64mm; }
+  .bill { page-break-inside: avoid; } .bill th { background: #f1f6f4; } .bill .sum td { font-weight: bold; border-top: 1pt solid #1f6f5c; }
+  .truth { margin-top: 6mm; padding: 3mm; border: 1pt solid #1f6f5c; border-radius: 2mm; background: #f1f6f4; page-break-inside: avoid; }
+  .small { font-size: 8pt; color: #666; }
+</style></head>
+<body>
+{% macro grid(list) %}{% if list %}<div class="grid">{% for ph in list %}<div class="ph"><img src="{{ photo_path(ph) }}"></div>{% endfor %}</div>{% endif %}{% endmacro %}
+<div class="head">
+  {% if title_uri %}<img src="{{ title_uri }}">{% endif %}
+  <div style="flex:1">
+    <h1>Einsatzprotokoll {{ property.name }}</h1>
+    <table class="meta">
+      <tr><td>Adresse</td><td>{{ property.address or '–' }}</td></tr>
+      <tr><td>MitarbeiterIn</td><td>{{ visit.staff_name }}</td></tr>
+      <tr><td>Einsatzbeginn (Server)</td><td>{{ visit.started_at|dts }}</td></tr>
+      <tr><td>Protokoll erstellt</td><td>{{ generated_at|dts }}</td></tr>
+    </table>
+  </div>
+</div>
+
+<h2>1. Hausmeister-Aufgaben <span class="confirm">bestätigt {{ tab_at[0]|dts }}</span></h2>
+{% for g in groups %}
+  <h3>{{ g.segment }}</h3>
+  {% for i in g["items"] %}<div class="item">
+    {% if i.result and i.result.status == 'done' %}<span class="st-done">✓ erledigt</span>{% else %}<span class="st-not">✗ nicht erledigt</span>{% endif %}
+    – <strong>{{ i.task.title }}</strong>{% if i.carried_over %} <span class="carry">Übertrag</span>{% endif %}
+    <span class="small">(fällig {{ i.occurrence|date }}, {{ recurrence_label(i.task.rec_kind, i.task.rec_interval) }}{% if i.result %}, erfasst {{ i.result.recorded_at|dts }}{% endif %})</span>
+    {% if i.result and i.result.status == 'not_done' %}<br><em>Begründung: {{ i.result.reason }}</em>{% endif %}
+  </div>{{ grid(i.photos) }}{% endfor %}
+{% else %}<p>Keine fälligen Aufgaben in dieser KW.</p>{% endfor %}
+{% if messages %}<h3>Kommentare (an Objektleitung gemailt)</h3>
+  {% for m in messages %}<div class="item">{{ m.recorded_at|dts }} – {{ m.text }}</div>{% endfor %}{% endif %}
+
+<h2>2. Winterdienst & Sondereinsätze <span class="confirm">bestätigt {{ tab_at[1]|dts }}</span></h2>
+{% for w in winter %}<div class="item"><strong>{{ w.entry.activities or '–' }}</strong> <span class="small">(erfasst {{ w.entry.recorded_at|dts }})</span>
+  {% if w.entry.note %}<br>{{ w.entry.note }}{% endif %}</div>{{ grid(w.photos) }}
+{% else %}<p>Kein Einsatz erforderlich.</p>{% endfor %}
+
+<h2>3. Zählerstände <span class="confirm">bestätigt {{ tab_at[2]|dts }}</span></h2>
+{% for r in readings %}<div class="item"><strong>{{ r.meter.name }}</strong> · Zählernr. {{ r.meter.number or '–' }} ·
+  Stand: <strong>{{ r.entry.value or 'siehe Foto' }}</strong> <span class="small">(erfasst {{ r.entry.recorded_at|dts }})</span></div>{{ grid(r.photos) }}
+{% else %}<p>Keine Zählerablesung.</p>{% endfor %}
+{% if visit.meter_comment %}<p><em>Kommentar: {{ visit.meter_comment }}</em></p>{% endif %}
+
+<h2>4. Materialverbrauch & Kleinreparaturen <span class="confirm">bestätigt {{ tab_at[3]|dts }}</span></h2>
+{% for m in materials %}<div class="item">
+  {% if m.entry.material %}<strong>{{ m.entry.material }}</strong>{% if m.entry.quantity %} – {{ m.entry.quantity }}{% endif %}{% endif %}
+  {% if m.entry.repair_minutes %}{% if m.entry.material %}<br>{% endif %}Reparatur: <strong>{{ m.entry.repair_minutes }} Min.</strong> {{ m.entry.repair_description }}{% endif %}
+</div>{{ grid(m.photos) }}
+{% else %}<p>Kein Material verbraucht, keine Kleinreparatur.</p>{% endfor %}
+<table class="bill" style="margin-top:3mm">
+  <tr><th colspan="2">Gegenüberstellung Kleinreparaturen</th></tr>
+  <tr><td>Vertragsrahmen</td><td>{{ billing.text }}</td></tr>
+  <tr><td>Reparaturzeit dieses Einsatzes</td><td>{{ billing.repair_minutes }} Min.</td></tr>
+  {% if property.free_mode == 'per_month' %}<tr><td>Im Monat bereits verbraucht</td><td>{{ billing.used_before }} von {{ billing.free_total }} Min.</td></tr>{% endif %}
+  <tr><td>Davon im Freikontingent</td><td>{{ billing.free_used }} Min.</td></tr>
+  <tr class="sum"><td>Weiterberechenbar an KundInnen</td><td>{{ billing.billable }} Min.</td></tr>
+</table>
+
+<div class="truth">
+  ☑ <strong>Alle Angaben wurden wahrheitsgemäß vor Ort geprüft.</strong><br>
+  Bestätigt durch {{ visit.staff_name }} am {{ visit.truth_at|dts }} (Server-Zeitstempel). Dieses Protokoll ist nach Erstellung gesperrt.
+</div>
+<p class="small">Alle Zeitangaben: Server-Zeitstempel ({{ config.TZ.key }}). Fotos: {{ photo_count }} · Prüfsummen (SHA-256) der Fotos sind im Audit-Log hinterlegt.</p>
+</body></html>

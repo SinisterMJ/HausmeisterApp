@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}{{ p.name }}{% endblock %}
+{% block content %}
+<div class="hero">
+  {% if p.title_image %}<img src="{{ B }}/title/{{ p.id }}" alt="Titelbild {{ p.name }}">{% endif %}
+  <div class="cap"><strong style="font-size:20px">{{ p.name }}</strong><br><span class="muted">{{ p.address }}</span></div>
+</div>
+{% if open_visit %}
+  <div class="notice">Du hast hier einen offenen Einsatz (gestartet {{ open_visit.started_at|dt }}).</div>
+  <a class="btn primary block" href="{{ B }}/e/{{ open_visit.id }}">Einsatz fortsetzen</a>
+{% else %}
+  <form method="post" action="{{ B }}/l/{{ p.id }}/start">
+    <button class="btn primary block" type="submit">▶ Einsatz starten</button>
+  </form>
+  <p class="small muted">Mit dem Start beginnt die Zeitmessung (Server-Zeitstempel).</p>
+{% endif %}
+<div class="card">
+  <h2>Fällig in KW {{ kw }}</h2>
+  {% for t, d in preview %}
+    <div class="small">{% if d.carried_over %}<span class="badge carry">Übertrag</span> {% endif %}
+      <strong>{{ t.title }}</strong> <span class="muted">· {{ t.segment.name if t.segment else 'Allgemein' }}</span></div>
+  {% else %}
+    <p class="muted">Keine fälligen Aufgaben.</p>
+  {% endfor %}
+  <p class="small muted" style="margin-top:10px">Kleinreparaturen: {{ free_text }}</p>
+</div>
+{% endblock %}

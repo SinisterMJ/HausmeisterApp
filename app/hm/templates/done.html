@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Protokoll {{ p.name }}{% endblock %}
+{% block content %}
+<div class="card" style="text-align:center">
+  <div class="big-ok">✅</div>
+  <h1>Protokoll erfolgreich erstellt und gesichert</h1>
+  <p class="muted">{{ p.name }} · {{ v.pdf_filename }}</p>
+  <p class="small">Ablage: {{ v.upload_status or '–' }}<br>SHA-256: <code>{{ v.pdf_sha256[:24] }}…</code></p>
+  {% if v.status == 'locked' %}
+    <form method="post" action="{{ B }}/e/{{ v.id }}/ende">
+      <button class="btn primary block" type="submit">■ Einsatz beenden / Abschließen</button>
+    </form>
+    <p class="small muted">Erst dieser Klick stoppt die Zeitmessung für diese Liegenschaft.</p>
+  {% else %}
+    <p class="notice">Einsatz beendet um {{ v.ended_at|time }} Uhr (Dauer {{ ((v.ended_at - v.started_at).total_seconds() / 60)|round|int }} Min.).</p>
+    <a class="btn block" href="{{ B }}/">Zur Übersicht</a>
+  {% endif %}
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+  // lokalen Snapshot dieses Einsatzes aufräumen
+  (async () => { try { const r = indexedDB.open('hm-outbox' + (window.HM_BASE || ''), 1); r.onsuccess = () => { try { const t = r.result.transaction('snapshots', 'readwrite'); t.objectStore('snapshots').delete('{{ v.id }}'); } catch (e) {} }; } catch (e) {} })();
+</script>
+{% endblock %}

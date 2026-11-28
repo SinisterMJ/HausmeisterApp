@@ -1,0 +1,797 @@
+"""Hausmeister-App – Einsatz-Dokumentation (Prototyp).
+
+Start: uvicorn hm.main:app
+"""
+from __future__ import annotations
+
+import base64
+import io
+import json
+import logging
+import secrets
+from contextlib import asynccontextmanager
+from datetime import date, datetime, timedelta
+from pathlib import Path
+
+import qrcode
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import (FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response)
+from fastapi.staticfiles import StaticFiles
+from sqlalchemy import func, select
+
+from . import config, nextcloud, photos, services, util
+from .mailer import send_mail
+from .models import (AuditLog, MailLog, MaterialEntry, Message, Meter, MeterReading, Photo, Property,
+                     SessionLocal, Segment, Staff, Task, TaskResult, Visit, WinterEntry, init_db, utcnow)
+from .schedule import MONTHS, RECURRENCE_CHOICES, next_occurrence, recurrence_label, week_bounds
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+log = logging.getLogger("hm")
+
+APP_DIR = Path(__file__).parent
+
+
+@asynccontextmanager
+async def lifespan(_app):
+    on_startup()
+    yield
+
+
+app = FastAPI(title="Hausmeister-App", docs_url=None, redoc_url=None, openapi_url=None,
+              lifespan=None if config.BASE_PATH else lifespan)
+app.mount("/static", StaticFiles(directory=APP_DIR / "static"), name="static")
+env = services.jinja_env()
+env.globals.update(config=config, B=config.BASE_PATH, MONTHS=MONTHS, RECURRENCE_CHOICES=RECURRENCE_CHOICES,
+                   FREE_MODES=util.FREE_MODES)
+
+
+def get_db():
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+def _redir(path: str, status_code: int = 303) -> RedirectResponse:
+    """Redirect innerhalb der App – berücksichtigt BASE_PATH."""
+    return RedirectResponse(config.BASE_PATH + path if path.startswith("/") else path, status_code)
+
+
+def render(name: str, request: Request, status_code: int = 200, **ctx) -> HTMLResponse:
+    ctx.setdefault("staff_name", request.cookies.get("hm_staff_name", ""))
+    return HTMLResponse(env.get_template(name).render(request=request, **ctx), status_code=status_code)
+
+
+# ---------------------------------------------------------------- Zugangsschutz (optional)
+
+def _basic_ok(header: str | None, user: str, pw: str) -> bool:
+    if not header or not header.startswith("Basic "):
+        return False
+    try:
+        u, _, p = base64.b64decode(header[6:]).decode().partition(":")
+    except Exception:  # noqa: BLE001
+        return False
+    return secrets.compare_digest(u, user) and secrets.compare_digest(p, pw)
+
+
+@app.middleware("http")
+async def auth_mw(request: Request, call_next):
+    path = request.url.path
+    if config.BASE_PATH and path.startswith(config.BASE_PATH):
+        path = path[len(config.BASE_PATH):] or "/"
+    public = path.startswith("/static/") or path in ("/sw.js", "/manifest.webmanifest", "/healthz")
+    hdr = request.headers.get("authorization")
+    if not public and path.startswith("/admin") and config.ADMIN_PASSWORD:
+        if not _basic_ok(hdr, "admin", config.ADMIN_PASSWORD):
+            return Response("Admin-Login erforderlich", 401, {"WWW-Authenticate": 'Basic realm="Admin"'})
+    elif not public and config.APP_PASSWORD:
+        if not (_basic_ok(hdr, config.APP_USER or "team", config.APP_PASSWORD)
+                or (config.ADMIN_PASSWORD and _basic_ok(hdr, "admin", config.ADMIN_PASSWORD))):
+            return Response("Login erforderlich", 401, {"WWW-Authenticate": 'Basic realm="Hausmeister"'})
+    return await call_next(request)
+
+
+# ---------------------------------------------------------------- Start & Demo-Daten
+
+def on_startup() -> None:
+    config.ensure_dirs()
+    init_db()
+    with SessionLocal() as db:
+        if config.SEED_DEMO and not db.scalar(select(func.count(Property.id))):
+            seed_demo(db)
+    log.info("Ablage: %s | SMTP: %s", "Nextcloud" if config.nextcloud_enabled() else "nur lokal",
+             "an" if config.smtp_enabled() else "aus (nur Log)")
+
+
+def seed_demo(db) -> None:
+    from PIL import Image, ImageDraw
+
+    today = util.today_local()
+    monday, _ = week_bounds(today)
+    db.add_all([Staff(name="Alex Beispiel"), Staff(name="Kim Muster")])
+    p = Property(name="Musterstraße 12", address="Musterstraße 12, 86899 Musterstadt",
+                 free_mode="per_month", free_minutes=30)
+    db.add(p)
+    db.flush()
+    segs = {n: Segment(property_id=p.id, name=n, sort=i) for i, n in
+            enumerate(["Haus A", "Haus B", "Tiefgarage", "Außenanlage"])}
+    db.add_all(segs.values())
+    db.flush()
+    T = lambda **kw: Task(property_id=p.id, created_on=today, **kw)  # noqa: E731
+    db.add_all([
+        T(title="Treppenhaus wischen", segment_id=segs["Haus A"].id, sort=1, rec_kind="weeks",
+          rec_interval=1, start_date=monday),
+        T(title="Lichtcheck Treppenhaus", segment_id=segs["Haus A"].id, sort=2, rec_kind="weeks",
+          rec_interval=1, start_date=monday, description="Alle Etagen, Defekte im Reiter 4 erfassen"),
+        T(title="Heizungskeller Sichtkontrolle", segment_id=segs["Haus B"].id, sort=3, rec_kind="weeks",
+          rec_interval=2, start_date=monday, photo_required=True, description="Druckanzeige fotografieren"),
+        T(title="Kehrrunde Tiefgarage", segment_id=segs["Tiefgarage"].id, sort=4, rec_kind="months",
+          rec_interval=1, start_date=today),
+        T(title="Biomülltonne reinigen", segment_id=segs["Außenanlage"].id, sort=5, rec_kind="weeks",
+          rec_interval=2, start_date=monday, season_from=4, season_to=10),
+        T(title="Briefkastenanlage reinigen", segment_id=segs["Haus B"].id, sort=6, rec_kind="weeks",
+          rec_interval=1, start_date=monday - timedelta(days=21)),
+        T(title="Wand im Kellerabgang streichen", segment_id=segs["Haus A"].id, sort=7, rec_kind="once",
+          rec_interval=0, start_date=monday - timedelta(days=5)),
+    ])
+    # eine Aufgabe „schon länger angelegt“ → Übertrag aus der Vorwoche sichtbar
+    db.flush()
+    t = db.scalar(select(Task).where(Task.title == "Briefkastenanlage reinigen"))
+    t.created_on = today - timedelta(days=30)
+    db.add_all([Meter(property_id=p.id, name="Allgemeinstrom Treppenhaus Nord", number="1ESY1160012345", sort=1),
+                Meter(property_id=p.id, name="Wasser Hauptzähler Keller", number="23-445566", sort=2)])
+    # Platzhalter-Titelbild
+    img = Image.new("RGB", (1200, 600), (214, 226, 233))
+    d = ImageDraw.Draw(img)
+    d.rectangle([250, 180, 950, 600], fill=(176, 141, 112))
+    d.polygon([(220, 190), (600, 40), (980, 190)], fill=(120, 72, 52))
+    for r in range(3):
+        for c in range(5):
+            x, y = 300 + c * 130, 230 + r * 110
+            d.rectangle([x, y, x + 70, y + 70], fill=(236, 240, 242))
+    d.rectangle([560, 480, 640, 600], fill=(80, 60, 45))
+    buf = io.BytesIO()
+    img.save(buf, "JPEG")
+    p.title_image = photos.store_title(p.id, buf.getvalue())
+    db.commit()
+    log.info("Demo-Daten angelegt")
+
+
+@app.get("/healthz")
+def healthz():
+    return {"ok": True, "base_path": config.BASE_PATH}
+
+
+@app.get("/sw.js")
+def service_worker():
+    return FileResponse(APP_DIR / "static" / "sw.js", media_type="application/javascript",
+                        headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/manifest.webmanifest")
+def manifest():
+    data = json.loads((APP_DIR / "static" / "manifest.webmanifest").read_text("utf-8"))
+    data["name"] = config.APP_TITLE
+    return Response(json.dumps(data, ensure_ascii=False), media_type="application/manifest+json")
+
+
+# ---------------------------------------------------------------- MitarbeiterInnen-Bereich
+
+COOKIE_PATH = config.BASE_PATH or "/"
+
+
+def current_staff(request: Request, db) -> Staff | None:
+    sid = request.cookies.get("hm_staff")
+    return db.get(Staff, int(sid)) if sid and sid.isdigit() else None
+
+
+@app.get("/", response_class=HTMLResponse)
+def start(request: Request, db=Depends(get_db)):
+    staff = current_staff(request, db)
+    props = db.scalars(select(Property).where(Property.active).order_by(Property.name)).all()
+    staff_list = db.scalars(select(Staff).where(Staff.active).order_by(Staff.name)).all()
+    open_visits = []
+    if staff:
+        open_visits = db.scalars(select(Visit).where(Visit.staff_id == staff.id, Visit.status.in_(["open", "locked"]))
+                                 .order_by(Visit.started_at.desc())).all()
+    return render("start.html", request, staff=staff, props=props, staff_list=staff_list, open_visits=open_visits)
+
+
+@app.post("/whoami")
+def whoami(staff_id: int = Form(...), next: str = Form("/"), db=Depends(get_db)):
+    s = db.get(Staff, staff_id)
+    if not s:
+        raise HTTPException(404)
+    r = _redir(next if next.startswith("/") else "/")
+    for k, val in (("hm_staff", str(s.id)), ("hm_staff_name", s.name)):
+        r.set_cookie(k, val, max_age=3600 * 24 * 365, samesite="lax", path=COOKIE_PATH)
+    return r
+
+
+@app.get("/logout")
+def logout():
+    r = _redir("/")
+    r.delete_cookie("hm_staff", path=COOKIE_PATH)
+    r.delete_cookie("hm_staff_name", path=COOKIE_PATH)
+    return r
+
+
+@app.get("/l/{pid}", response_class=HTMLResponse)
+def property_page(pid: int, request: Request, db=Depends(get_db)):
+    p = db.get(Property, pid)
+    if not p:
+        raise HTTPException(404, "Liegenschaft nicht gefunden")
+    staff = current_staff(request, db)
+    if not staff:
+        staff_list = db.scalars(select(Staff).where(Staff.active).order_by(Staff.name)).all()
+        return render("start.html", request, staff=None, props=[], staff_list=staff_list, open_visits=[],
+                      next_url=f"/l/{pid}")
+    open_visit = db.scalar(select(Visit).where(Visit.property_id == pid, Visit.staff_id == staff.id,
+                                               Visit.status.in_(["open", "locked"])))
+    due = services.compute_due(db, p)
+    tasks = {t.id: t for t in p.tasks}
+    preview = [(tasks[d.task_id], d) for d in due]
+    return render("property.html", request, p=p, staff=staff, open_visit=open_visit, preview=preview,
+                  free_text=util.free_text(p), kw=util.today_local().isocalendar().week)
+
+
+@app.post("/l/{pid}/start")
+def start_visit(pid: int, request: Request, db=Depends(get_db)):
+    p = db.get(Property, pid)
+    staff = current_staff(request, db)
+    if not p or not staff:
+        return _redir(f"/l/{pid}")
+    existing = db.scalar(select(Visit).where(Visit.property_id == pid, Visit.staff_id == staff.id,
+                                             Visit.status == "open"))
+    v = existing or services.start_visit(db, p, staff.id, staff.name)
+    return _redir(f"/e/{v.id}")
+
+
+def get_visit(db, vid: str) -> Visit:
+    v = db.get(Visit, vid)
+    if not v:
+        raise HTTPException(404, "Einsatz nicht gefunden")
+    return v
+
+
+@app.get("/e/{vid}", response_class=HTMLResponse)
+def visit_page(vid: str, request: Request, db=Depends(get_db)):
+    v = get_visit(db, vid)
+    if v.status in ("locked", "done"):
+        return _redir(f"/e/{vid}/fertig")
+    if v.status == "aborted":
+        return render("message.html", request, title="Einsatz abgebrochen",
+                      text="Dieser Einsatz wurde im Admin-Bereich abgebrochen.")
+    state = services.visit_state(db, v)
+    return render("visit.html", request, v=v, p=v.property, state_json=json.dumps(state, ensure_ascii=False).replace("</", "<\\/"))
+
+
+@app.get("/api/e/{vid}/state")
+def visit_state(vid: str, db=Depends(get_db)):
+    return services.visit_state(db, get_visit(db, vid))
+
+
+@app.get("/e/{vid}/abschluss", response_class=HTMLResponse)
+def summary_page(vid: str, request: Request, db=Depends(get_db)):
+    v = get_visit(db, vid)
+    if v.status != "open":
+        return _redir(f"/e/{vid}/fertig")
+    s = services.summary(db, v)
+    return render("summary.html", request, **s, problems=services.blockers(db, v, s),
+                  tab_at=[getattr(v, f"tab{i}_at") for i in range(1, 5)])
+
+
+@app.post("/api/e/{vid}/finalize")
+async def finalize(vid: str, request: Request, db=Depends(get_db)):
+    v = get_visit(db, vid)
+    body = await request.json()
+    if not body.get("truth"):
+        return JSONResponse({"ok": False, "problems": ["Bitte die Wahrheitsbestätigung anhaken"]}, 400)
+    res = services.finalize(db, v)
+    return JSONResponse(res, 200 if res.get("ok") else 400)
+
+
+@app.get("/e/{vid}/fertig", response_class=HTMLResponse)
+def done_page(vid: str, request: Request, db=Depends(get_db)):
+    v = get_visit(db, vid)
+    if v.status == "open":
+        return _redir(f"/e/{vid}")
+    return render("done.html", request, v=v, p=v.property)
+
+
+@app.post("/e/{vid}/ende")
+def end_visit(vid: str, db=Depends(get_db)):
+    v = get_visit(db, vid)
+    services.end_visit(db, v)
+    return _redir(f"/e/{vid}/fertig")
+
+
+@app.get("/photo/{vid}/{phid}")
+def get_photo(vid: str, phid: str, variant: str = ""):
+    path = photos.path(vid, phid, variant)
+    if not path.is_file():
+        raise HTTPException(404)
+    return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
+
+
+@app.get("/title/{pid}")
+def title_image(pid: int, db=Depends(get_db)):
+    p = db.get(Property, pid)
+    if not p or not p.title_image or not (config.TITLE_DIR / p.title_image).is_file():
+        raise HTTPException(404)
+    return FileResponse(config.TITLE_DIR / p.title_image, media_type="image/jpeg")
+
+
+# ---------------------------------------------------------------- Einsatz-API (idempotent, Outbox-tauglich)
+
+def open_visit(db, vid: str) -> Visit:
+    v = get_visit(db, vid)
+    if v.status != "open":
+        raise HTTPException(409, "Einsatz ist abgeschlossen und gesperrt")
+    return v
+
+
+def ctime(request: Request) -> datetime | None:
+    return util.parse_client_time(request.headers.get("x-client-time"))
+
+
+@app.put("/api/e/{vid}/task/{tid}")
+async def api_task(vid: str, tid: int, request: Request, db=Depends(get_db)):
+    v = open_visit(db, vid)
+    b = await request.json()
+    snap = {s["task_id"]: s for s in json.loads(v.due_snapshot)}
+    if tid not in snap:
+        raise HTTPException(400, "Aufgabe gehört nicht zu diesem Einsatz")
+    status = b.get("status")
+    r = db.scalar(select(TaskResult).where(TaskResult.visit_id == vid, TaskResult.task_id == tid))
+    if status not in ("done", "not_done"):
+        if r:
+            db.delete(r)
+        services.audit(db, v, "aufgabe_zurueckgesetzt", f"task={tid}", ctime(request), commit=True)
+        return {"ok": True}
+    if status == "not_done" and not (b.get("reason") or "").strip():
+        raise HTTPException(400, "Begründung fehlt")
+    if not r:
+        r = TaskResult(visit_id=vid, task_id=tid, occurrence=date.fromisoformat(snap[tid]["occurrence"]),
+                       carried_over=snap[tid]["carried_over"], status=status)
+        db.add(r)
+    r.status, r.reason = status, (b.get("reason") or "").strip() if status == "not_done" else ""
+    r.recorded_at, r.client_time = utcnow(), ctime(request)
+    services.audit(db, v, "aufgabe", f"task={tid} status={status}", ctime(request), commit=True)
+    return {"ok": True}
+
+
+async def _upsert(db, model, vid: str, eid: str, request: Request, fields: dict):
+    obj = db.get(model, eid)
+    if obj and obj.visit_id != vid:
+        raise HTTPException(400)
+    if not obj:
+        obj = model(id=eid, visit_id=vid)
+        db.add(obj)
+    for k, val in fields.items():
+        setattr(obj, k, val)
+    obj.client_time = ctime(request)
+    return obj
+
+
+@app.put("/api/e/{vid}/winter/{eid}")
+async def api_winter(vid: str, eid: str, request: Request, db=Depends(get_db)):
+    v = open_visit(db, vid)
+    b = await request.json()
+    acts = [a for a in b.get("activities", []) if a in services.WINTER_ACTIVITIES]
+    await _upsert(db, WinterEntry, vid, eid, request, {"activities": " | ".join(acts), "note": b.get("note", "")})
+    services.audit(db, v, "winterdienst", f"{eid}: {', '.join(acts)}", ctime(request), commit=True)
+    return {"ok": True}
+
+
+@app.put("/api/e/{vid}/reading/{eid}")
+async def api_reading(vid: str, eid: str, request: Request, db=Depends(get_db)):
+    v = open_visit(db, vid)
+    b = await request.json()
+    meter = db.get(Meter, int(b.get("meter_id") or 0))
+    if not meter or meter.property_id != v.property_id:
+        raise HTTPException(400, "Zähler unbekannt")
+    await _upsert(db, MeterReading, vid, eid, request, {"meter_id": meter.id, "value": str(b.get("value", ""))[:50]})
+    services.audit(db, v, "zaehlerstand", f"{meter.name}: {b.get('value', '')}", ctime(request), commit=True)
+    return {"ok": True}
+
+
+@app.put("/api/e/{vid}/meter-comment")
+async def api_meter_comment(vid: str, request: Request, db=Depends(get_db)):
+    v = open_visit(db, vid)
+    v.meter_comment = (await request.json()).get("text", "")
+    services.audit(db, v, "zaehler_kommentar", v.meter_comment[:200], ctime(request), commit=True)
+    return {"ok": True}
+
+
+@app.put("/api/e/{vid}/material/{eid}")
+async def api_material(vid: str, eid: str, request: Request, db=Depends(get_db)):
+    v = open_visit(db, vid)
+    b = await request.json()
+    try:
+        minutes = max(0, int(b.get("repair_minutes") or 0))
+    except ValueError:
+        raise HTTPException(400, "Minuten ungültig") from None
+    await _upsert(db, MaterialEntry, vid, eid, request, {
+        "material": b.get("material", "")[:200], "quantity": b.get("quantity", "")[:100],
+        "repair_minutes": minutes, "repair_description": b.get("repair_description", "")})
+    services.audit(db, v, "material", f"{b.get('material', '')} / {minutes} Min.", ctime(request), commit=True)
+    return {"ok": True}
+
+
+ENTRY_MODELS = {"winter": WinterEntry, "reading": MeterReading, "material": MaterialEntry}
+
+
+@app.delete("/api/e/{vid}/{kind}/{eid}")
+def api_delete_entry(vid: str, kind: str, eid: str, request: Request, db=Depends(get_db)):
+    v = open_visit(db, vid)
+    model = ENTRY_MODELS.get(kind)
+    if not model:
+        raise HTTPException(404)
+    obj = db.get(model, eid)
+    if obj and obj.visit_id == vid:
+        for ph in db.scalars(select(Photo).where(Photo.visit_id == vid, Photo.ref == eid)):
+            photos.delete(vid, ph.id)
+            db.delete(ph)
+        db.delete(obj)
+        services.audit(db, v, f"{kind}_geloescht", eid, ctime(request))
+    db.commit()
+    return {"ok": True}
+
+
+@app.put("/api/e/{vid}/message/{mid}")
+async def api_message(vid: str, mid: str, request: Request, db=Depends(get_db)):
+    v = open_visit(db, vid)
+    text = ((await request.json()).get("text") or "").strip()
+    if not text:
+        raise HTTPException(400, "Leerer Kommentar")
+    if db.get(Message, mid):
+        return {"ok": True, "duplicate": True}  # Outbox-Wiederholung → nicht doppelt mailen
+    m = Message(id=mid, visit_id=vid, text=text, client_time=ctime(request))
+    db.add(m)
+    services.audit(db, v, "kommentar", text[:200], ctime(request))
+    db.commit()
+    when = util.fmt_dt(m.client_time or m.recorded_at)
+    send_mail(db, f"Kommentar aus Einsatz: {v.property.name}",
+              f"Liegenschaft: {v.property.name}\nMitarbeiterIn: {v.staff_name}\nZeitpunkt: {when}"
+              f"\n(Server-Eingang: {util.fmt_dt(m.recorded_at, True)})\n\n{text}", visit_id=vid)
+    return {"ok": True}
+
+
+@app.put("/api/e/{vid}/photo/{phid}")
+async def api_photo(vid: str, phid: str, request: Request, tab: int, ref: str, db=Depends(get_db)):
+    v = open_visit(db, vid)
+    if db.get(Photo, phid):
+        return {"ok": True, "duplicate": True}
+    data = await request.body()
+    if not data or len(data) > config.PHOTO_MAX_BYTES:
+        raise HTTPException(413, "Foto fehlt oder ist zu groß")
+    client_sha = request.headers.get("x-sha256", "")
+    if client_sha and client_sha != photos.sha256(data):
+        raise HTTPException(422, "Prüfsumme stimmt nicht – Übertragung beschädigt")
+    try:
+        fname, sha, w, h = photos.store(vid, phid, data)
+    except Exception:  # noqa: BLE001
+        raise HTTPException(415, "Kein gültiges Bild") from None
+    db.add(Photo(id=phid, visit_id=vid, tab=tab, ref=ref[:60], filename=fname, sha256=sha, size=len(data),
+                 width=w, height=h, taken_at=ctime(request)))
+    services.audit(db, v, "foto", f"tab={tab} ref={ref} sha256={sha[:16]}", ctime(request), commit=True)
+    return {"ok": True}
+
+
+@app.delete("/api/e/{vid}/photo/{phid}")
+def api_photo_delete(vid: str, phid: str, request: Request, db=Depends(get_db)):
+    v = open_visit(db, vid)
+    ph = db.get(Photo, phid)
+    if ph and ph.visit_id == vid:
+        photos.delete(vid, phid)
+        db.delete(ph)
+        services.audit(db, v, "foto_geloescht", phid, ctime(request))
+    db.commit()
+    return {"ok": True}
+
+
+@app.put("/api/e/{vid}/confirm/{tab}")
+def api_confirm(vid: str, tab: int, request: Request, db=Depends(get_db)):
+    v = open_visit(db, vid)
+    if tab not in (1, 2, 3, 4):
+        raise HTTPException(400)
+    if not getattr(v, f"tab{tab}_at"):
+        setattr(v, f"tab{tab}_at", utcnow())
+        services.audit(db, v, "reiter_bestaetigt", f"{tab}/4 {services.TAB_NAMES[tab]}", ctime(request))
+    db.commit()
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------- Admin
+
+@app.get("/admin", response_class=HTMLResponse)
+def admin_index(request: Request, db=Depends(get_db)):
+    props = db.scalars(select(Property).order_by(Property.name)).all()
+    staff = db.scalars(select(Staff).order_by(Staff.name)).all()
+    visits = db.scalars(select(Visit).order_by(Visit.started_at.desc()).limit(50)).all()
+    return render("admin/index.html", request, props=props, staff=staff, visits=visits,
+                  smtp_on=config.smtp_enabled(),
+                  nc_on=config.nextcloud_enabled())
+
+
+@app.post("/admin/staff")
+def admin_staff_add(name: str = Form(...), db=Depends(get_db)):
+    if name.strip():
+        db.add(Staff(name=name.strip()))
+        db.commit()
+    return _redir("/admin#staff")
+
+
+@app.post("/admin/staff/{sid}/toggle")
+def admin_staff_toggle(sid: int, db=Depends(get_db)):
+    s = db.get(Staff, sid)
+    if s:
+        s.active = not s.active
+        db.commit()
+    return _redir("/admin#staff")
+
+
+@app.post("/admin/nextcloud-test")
+def admin_nextcloud_test(request: Request):
+    return render("message.html", request, title="Nextcloud-Test",
+                  text=f"{config.NEXTCLOUD_URL or '–'} · Benutzer {config.NEXTCLOUD_USER or '–'}\n"
+                       f"→ {nextcloud.check()}\n\nAblage-Struktur: {config.NEXTCLOUD_FOLDER}/Protokolle/<Liegenschaft>/ "
+                       f"und {config.NEXTCLOUD_FOLDER}/Arbeitszeiten_Liegenschaften/", back="/admin")
+
+
+@app.post("/admin/mail-test")
+def admin_mail_test(request: Request, db=Depends(get_db)):
+    e = send_mail(db, "Testmail Hausmeister-App", "Wenn du das liest, funktioniert der Mailversand.")
+    return render("message.html", request, title="Mail-Test", text=f"Status: {e.status} {e.error}", back="/admin")
+
+
+@app.get("/admin/mails", response_class=HTMLResponse)
+def admin_mails(request: Request, db=Depends(get_db)):
+    mails = db.scalars(select(MailLog).order_by(MailLog.created_at.desc()).limit(100)).all()
+    return render("admin/mails.html", request, mails=mails)
+
+
+@app.get("/admin/l/new", response_class=HTMLResponse)
+def admin_property_new(request: Request):
+    return render("admin/property.html", request, p=None)
+
+
+def _apply_property_form(p: Property, form) -> None:
+    p.name = form.get("name", "").strip() or "Ohne Namen"
+    p.address = form.get("address", "").strip()
+    p.free_mode = form.get("free_mode", "none") if form.get("free_mode") in util.FREE_MODES else "none"
+    p.free_minutes = int(form.get("free_minutes") or 0)
+    p.free_note = form.get("free_note", "").strip()
+    p.active = form.get("active") == "on"
+
+
+@app.post("/admin/l/new")
+async def admin_property_create(request: Request, db=Depends(get_db)):
+    form = await request.form()
+    p = Property()
+    _apply_property_form(p, form)
+    db.add(p)
+    db.commit()
+    await _maybe_title(p, form.get("title_image"), db)
+    return _redir(f"/admin/l/{p.id}")
+
+
+async def _maybe_title(p: Property, upload, db) -> None:
+    if upload is not None and getattr(upload, "filename", ""):
+        data = await upload.read()
+        if data:
+            p.title_image = photos.store_title(p.id, data)
+            db.commit()
+
+
+@app.get("/admin/l/{pid}", response_class=HTMLResponse)
+def admin_property(pid: int, request: Request, db=Depends(get_db)):
+    p = db.get(Property, pid)
+    if not p:
+        raise HTTPException(404)
+    today = util.today_local()
+    due = {d.task_id: d for d in services.compute_due(db, p)}
+    nxt = {t.id: next_occurrence(t, today) for t in p.tasks}
+    return render("admin/property.html", request, p=p, due=due, nxt=nxt,
+                  qr_url=f"{config.BASE_URL}/l/{p.id}", free_text=util.free_text(p))
+
+
+@app.post("/admin/l/{pid}")
+async def admin_property_save(pid: int, request: Request, db=Depends(get_db)):
+    p = db.get(Property, pid)
+    form = await request.form()
+    _apply_property_form(p, form)
+    db.commit()
+    await _maybe_title(p, form.get("title_image"), db)
+    return _redir(f"/admin/l/{pid}")
+
+
+@app.get("/admin/l/{pid}/qr.png")
+def admin_qr(pid: int):
+    img = qrcode.make(f"{config.BASE_URL}/l/{pid}", box_size=10, border=2)
+    buf = io.BytesIO()
+    img.save(buf, "PNG")
+    return Response(buf.getvalue(), media_type="image/png")
+
+
+@app.get("/admin/l/{pid}/qr", response_class=HTMLResponse)
+def admin_qr_page(pid: int, request: Request, db=Depends(get_db)):
+    return render("admin/qr.html", request, p=db.get(Property, pid), url=f"{config.BASE_URL}/l/{pid}")
+
+
+# Segmente
+@app.post("/admin/l/{pid}/segment")
+def admin_segment_add(pid: int, name: str = Form(...), db=Depends(get_db)):
+    n = db.scalar(select(func.coalesce(func.max(Segment.sort), 0)).where(Segment.property_id == pid))
+    db.add(Segment(property_id=pid, name=name.strip(), sort=n + 1))
+    db.commit()
+    return _redir(f"/admin/l/{pid}#segmente")
+
+
+@app.post("/admin/segment/{sid}")
+def admin_segment_edit(sid: int, name: str = Form(""), action: str = Form("save"), db=Depends(get_db)):
+    s = db.get(Segment, sid)
+    pid = s.property_id
+    if action == "delete":
+        db.delete(s)
+    elif action in ("up", "down"):
+        _move(db, Segment, s, action, Segment.property_id == pid)
+    else:
+        s.name = name.strip() or s.name
+    db.commit()
+    return _redir(f"/admin/l/{pid}#segmente")
+
+
+def _move(db, model, obj, direction: str, scope) -> None:
+    items = db.scalars(select(model).where(scope).order_by(model.sort, model.id)).all()
+    for i, it in enumerate(items):
+        it.sort = i
+    idx = items.index(obj)
+    j = idx - 1 if direction == "up" else idx + 1
+    if 0 <= j < len(items):
+        items[idx].sort, items[j].sort = items[j].sort, items[idx].sort
+
+
+# Aufgaben
+def _apply_task_form(t: Task, form) -> None:
+    t.title = form.get("title", "").strip() or "Aufgabe"
+    t.description = form.get("description", "").strip()
+    seg = form.get("segment_id")
+    t.segment_id = int(seg) if seg and seg.isdigit() else None
+    kind, _, n = (form.get("recurrence") or "weeks:1").partition(":")
+    t.rec_kind, t.rec_interval = kind, int(n or 0)
+    t.start_date = date.fromisoformat(form.get("start_date")) if form.get("start_date") else util.today_local()
+    sf, st = form.get("season_from"), form.get("season_to")
+    t.season_from = int(sf) if sf and sf.isdigit() and int(sf) else None
+    t.season_to = int(st) if st and st.isdigit() and int(st) else None
+    t.photo_required = form.get("photo_required") == "on"
+    t.active = form.get("active", "on") == "on"
+
+
+@app.post("/admin/l/{pid}/task")
+async def admin_task_add(pid: int, request: Request, db=Depends(get_db)):
+    form = await request.form()
+    n = db.scalar(select(func.coalesce(func.max(Task.sort), 0)).where(Task.property_id == pid))
+    t = Task(property_id=pid, sort=n + 1, created_on=util.today_local())
+    _apply_task_form(t, form)
+    db.add(t)
+    db.commit()
+    return _redir(f"/admin/l/{pid}#aufgaben")
+
+
+@app.get("/admin/task/{tid}", response_class=HTMLResponse)
+def admin_task_edit_page(tid: int, request: Request, db=Depends(get_db)):
+    t = db.get(Task, tid)
+    return render("admin/task.html", request, t=t, p=t.property)
+
+
+@app.post("/admin/task/{tid}")
+async def admin_task_edit(tid: int, request: Request, db=Depends(get_db)):
+    t = db.get(Task, tid)
+    pid = t.property_id
+    form = await request.form()
+    action = form.get("action", "save")
+    if action == "delete":
+        db.delete(t)
+    elif action in ("up", "down"):
+        _move(db, Task, t, action, Task.property_id == pid)
+    else:
+        _apply_task_form(t, form)
+    db.commit()
+    return _redir(f"/admin/l/{pid}#aufgaben")
+
+
+# Zähler
+@app.post("/admin/l/{pid}/meter")
+def admin_meter_add(pid: int, name: str = Form(...), number: str = Form(""), db=Depends(get_db)):
+    n = db.scalar(select(func.coalesce(func.max(Meter.sort), 0)).where(Meter.property_id == pid))
+    db.add(Meter(property_id=pid, name=name.strip(), number=number.strip(), sort=n + 1))
+    db.commit()
+    return _redir(f"/admin/l/{pid}#zaehler")
+
+
+@app.post("/admin/meter/{mid}")
+def admin_meter_edit(mid: int, name: str = Form(""), number: str = Form(""), action: str = Form("save"),
+                     db=Depends(get_db)):
+    m = db.get(Meter, mid)
+    pid = m.property_id
+    if action == "delete":
+        used = db.scalar(select(func.count(MeterReading.id)).where(MeterReading.meter_id == mid))
+        if used:
+            m.active = False  # Historie behalten
+        else:
+            db.delete(m)
+    elif action == "toggle":
+        m.active = not m.active
+    else:
+        m.name, m.number = name.strip() or m.name, number.strip()
+    db.commit()
+    return _redir(f"/admin/l/{pid}#zaehler")
+
+
+# Einsätze
+@app.get("/admin/e/{vid}", response_class=HTMLResponse)
+def admin_visit(vid: str, request: Request, db=Depends(get_db)):
+    v = get_visit(db, vid)
+    logs = db.scalars(select(AuditLog).where(AuditLog.visit_id == vid).order_by(AuditLog.server_time)).all()
+    s = services.summary(db, v)
+    return render("admin/visit.html", request, v=v, p=v.property, logs=logs, s=s)
+
+
+@app.post("/admin/e/{vid}/abort")
+def admin_visit_abort(vid: str, db=Depends(get_db)):
+    v = get_visit(db, vid)
+    if v.status == "open":
+        v.status = "aborted"
+        v.ended_at = utcnow()
+        services.audit(db, v, "abgebrochen", "durch Admin", commit=True)
+    return _redir(f"/admin/e/{vid}")
+
+
+@app.post("/admin/e/{vid}/upload-retry")
+def admin_visit_upload_retry(vid: str, db=Depends(get_db)):
+    v = get_visit(db, vid)
+    if v.pdf_filename:
+        services.upload_pdf(db, v)
+    return _redir(f"/admin/e/{vid}")
+
+
+@app.get("/admin/pdf/{name}")
+def admin_pdf(name: str):
+    path = config.EXPORT_PDF_DIR / Path(name).name
+    if not path.is_file():
+        raise HTTPException(404)
+    return FileResponse(path, media_type="application/pdf", filename=path.name)
+
+
+@app.get("/admin/csv")
+def admin_csv_list(request: Request):
+    files = sorted(config.EXPORT_CSV_DIR.glob("*.csv"), reverse=True)
+    return render("admin/csv.html", request, files=files)
+
+
+@app.get("/admin/csv/{name}")
+def admin_csv(name: str):
+    path = config.EXPORT_CSV_DIR / Path(name).name
+    if not path.is_file():
+        raise HTTPException(404)
+    return FileResponse(path, media_type="text/csv", filename=path.name)
+
+
+# ---------------------------------------------------------------- Einstiegspunkt (uvicorn hm.main:root)
+
+if config.BASE_PATH:
+    root = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
+    root.mount(config.BASE_PATH, app)
+
+    @root.get("/", include_in_schema=False)
+    def _to_base():
+        return RedirectResponse(config.BASE_PATH + "/", 307)
+
+    @root.get("/healthz", include_in_schema=False)
+    def _root_healthz():  # Docker-HEALTHCHECK fragt ohne Präfix
+        return {"ok": True, "base_path": config.BASE_PATH}
+else:
+    root = app

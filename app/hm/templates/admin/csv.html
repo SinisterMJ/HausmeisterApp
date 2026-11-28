@@ -1,0 +1,8 @@
+{% extends "admin/base.html" %}
+{% block title %}CSV-Auswertungen{% endblock %}
+{% block admin %}
+<h1>CSV-Zeitauswertungen (anonym)</h1>
+<p class="small muted">Spalten: Datum; Liegenschaft; Startzeit; Endzeit; Dauer_Minuten; Status – ohne Namen und ohne MitarbeiterInnen-IDs.
+  Mit Nextcloud-Anbindung zusätzlich unter {{ config.NEXTCLOUD_FOLDER }}/Arbeitszeiten_Liegenschaften/ (samt .tsr).</p>
+<div class="card"><table>{% for f in files %}<tr><td><a href="{{ B }}/admin/csv/{{ f.name }}">{{ f.name }}</a></td></tr>{% else %}<tr><td class="muted">Noch keine.</td></tr>{% endfor %}</table></div>
+{% endblock %}

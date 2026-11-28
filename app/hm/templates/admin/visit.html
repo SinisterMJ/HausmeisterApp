@@ -1,0 +1,26 @@
+{% extends "admin/base.html" %}
+{% block title %}Einsatz {{ p.name }}{% endblock %}
+{% block admin %}
+<h1>Einsatz {{ p.name }} – {{ v.started_at|dt }}</h1>
+<div class="card">
+  <table class="meta">
+    <tr><td>MitarbeiterIn</td><td>{{ v.staff_name }}</td></tr>
+    <tr><td>Status</td><td>{{ v.status }}</td></tr>
+    <tr><td>Start / Ende</td><td>{{ v.started_at|dts }} – {{ v.ended_at|dts }}</td></tr>
+    <tr><td>Reiter bestätigt</td><td>{% for i in range(1, 5) %}{{ i }}: {{ v['tab%d_at' % i]|time }}&nbsp; {% endfor %}</td></tr>
+    <tr><td>PDF</td><td>{% if v.pdf_filename %}<a href="{{ B }}/admin/pdf/{{ v.pdf_filename }}">{{ v.pdf_filename }}</a><br><code class="small">SHA-256 {{ v.pdf_sha256 }}</code>{% else %}–{% endif %}</td></tr>
+    <tr><td>Ablage</td><td>{{ v.upload_status or '–' }}</td></tr>
+    <tr><td>Kleinreparaturen</td><td>{{ s.billing.repair_minutes }} Min., davon frei {{ s.billing.free_used }} → berechenbar {{ s.billing.billable }} Min.</td></tr>
+  </table>
+  <div class="row" style="margin-top:10px">
+    {% if v.status == 'open' %}<form method="post" action="{{ B }}/admin/e/{{ v.id }}/abort"><button class="btn danger" onclick="return confirm('Einsatz abbrechen?')">Einsatz abbrechen</button></form>{% endif %}
+    {% if v.pdf_filename %}<form method="post" action="{{ B }}/admin/e/{{ v.id }}/upload-retry"><button class="btn">Upload wiederholen</button></form>{% endif %}
+  </div>
+</div>
+<div class="card">
+  <h2>Audit-Log</h2>
+  <p class="small muted">Server-Zeit = Eingang am Server (fälschungssicher), Gerätezeit = Zeitpunkt der Aktion auf dem Handy (bei Offline-Nutzung früher).</p>
+  <table><tr><th>Server-Zeit</th><th>Gerätezeit</th><th>Ereignis</th><th>Detail</th></tr>
+  {% for l in logs %}<tr><td class="small">{{ l.server_time|dts }}</td><td class="small">{{ l.client_time|dts if l.client_time else '–' }}</td><td>{{ l.event }}</td><td class="small">{{ l.detail }}</td></tr>{% endfor %}</table>
+</div>
+{% endblock %}

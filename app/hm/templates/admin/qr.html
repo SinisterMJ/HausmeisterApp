@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><title>QR {{ p.name }}</title>
+<style>body{font-family:system-ui,sans-serif;text-align:center;padding:30px}img{width:9cm;height:9cm}h1{font-size:22pt;margin:10px}p{color:#555}</style></head>
+<body onload="window.print()">
+  <h1>{{ p.name }}</h1>
+  <img src="{{ B }}/admin/l/{{ p.id }}/qr.png" alt="QR-Code">
+  <p>{% if config.COMPANY_NAME %}{{ config.COMPANY_NAME }} · {% endif %}Einsatz-Dokumentation<br>Bitte mit dem Diensthandy scannen</p>
+  <p style="font-size:9pt">{{ url }}</p>
+</body></html>

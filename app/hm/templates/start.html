@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block content %}
+{% if not staff %}
+  <h1>Anmelden</h1>
+  <div class="card">
+    <p class="muted">Wer bist du? (Prototyp: Auswahl statt Login – wird im Audit-Log jedem Eintrag zugeordnet.)</p>
+    <form method="post" action="{{ B }}/whoami">
+      <input type="hidden" name="next" value="{{ next_url or '/' }}">
+      <label for="staff_id">MitarbeiterIn</label>
+      <select name="staff_id" id="staff_id" required>
+        {% for s in staff_list %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
+      </select>
+      <p><button class="btn primary block" type="submit">Weiter</button></p>
+    </form>
+    {% if not staff_list %}<p class="notice warn">Noch keine MitarbeiterInnen angelegt – bitte im <a href="{{ B }}/admin">Admin-Bereich</a> anlegen.</p>{% endif %}
+  </div>
+{% else %}
+  <h1>Hallo {{ staff.name }}</h1>
+  {% if open_visits %}
+  <div class="card">
+    <h2>Offene Einsätze</h2>
+    <div class="list">
+    {% for v in open_visits %}
+      <a class="item" href="{{ B }}/e/{{ v.id }}">
+        <div><strong>{{ v.property.name }}</strong><br><span class="small muted">gestartet {{ v.started_at|dt }}
+        {% if v.status == 'locked' %}· Protokoll erstellt, noch nicht beendet{% endif %}</span></div>
+      </a>
+    {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+  <h2>Liegenschaften</h2>
+  <p class="small muted">Oder QR-Code am Objekt scannen.</p>
+  <div class="card list" style="padding:0">
+    {% for p in props %}
+    <a class="item" href="{{ B }}/l/{{ p.id }}">
+      {% if p.title_image %}<img src="{{ B }}/title/{{ p.id }}" alt="">{% else %}<img alt="">{% endif %}
+      <div><strong>{{ p.name }}</strong><br><span class="small muted">{{ p.address }}</span></div>
+    </a>
+    {% else %}
+    <p style="padding:12px" class="muted">Noch keine Liegenschaften. <a href="{{ B }}/admin">Admin-Bereich</a></p>
+    {% endfor %}
+  </div>
+  <p class="small"><a href="{{ B }}/admin">Admin-Bereich</a></p>
+{% endif %}
+{% endblock %}

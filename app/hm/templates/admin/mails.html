@@ -1,0 +1,14 @@
+{% extends "admin/base.html" %}
+{% block title %}Mail-Log{% endblock %}
+{% block admin %}
+<h1>Mail-Log</h1>
+<p class="small muted">Alle E-Mails, die die App versendet hat – oder ohne SMTP nur protokolliert hätte.</p>
+{% for m in mails %}
+<div class="card">
+  <div class="small muted">{{ m.created_at|dts }} · an {{ m.to_addr }} · <strong>{{ m.status }}</strong>{% if m.attachment %} · 📎 {{ m.attachment }}{% endif %}</div>
+  <strong>{{ m.subject }}</strong>
+  {% if m.error %}<div class="notice warn small">{{ m.error }}</div>{% endif %}
+  <details><summary class="small">Inhalt</summary><pre class="msg">{{ m.body }}</pre></details>
+</div>
+{% else %}<p class="muted">Noch keine Mails.</p>{% endfor %}
+{% endblock %}

@@ -1,0 +1,14 @@
+# Zugangsdaten und lokale Konfiguration – niemals einchecken (Vorlage: .env.example)
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Lokale Daten, falls ohne Docker entwickelt wird (DATA_DIR=./data)
+data/
+app/data/

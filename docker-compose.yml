@@ -1,0 +1,35 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: hausmeister
+      POSTGRES_USER: hausmeister
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-hausmeister}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hausmeister -d hausmeister"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  app:
+    build: ./app
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://hausmeister:${POSTGRES_PASSWORD:-hausmeister}@db:5432/hausmeister
+      DATA_DIR: /data
+    ports:
+      # hinter nginx auf demselben Rechner: APP_BIND=127.0.0.1 (dann nur über den Proxy erreichbar)
+      - "${APP_BIND:-0.0.0.0}:${APP_PORT:-8000}:8000"
+    volumes:
+      - appdata:/data                 # Fotos, Titelbilder, PDF- und CSV-Exporte
+
+volumes:
+  pgdata:
+  appdata:

@@ -1,0 +1,44 @@
+{% extends "admin/base.html" %}
+{% block title %}Admin{% endblock %}
+{% block admin %}
+<h1>Admin</h1>
+<div class="grid2">
+  <div class="card">
+    <h2>Anbindungen</h2>
+    <p>Nextcloud: {% if nc_on %}<span class="badge">aktiv ({{ config.NEXTCLOUD_USER }} → {{ config.NEXTCLOUD_FOLDER }})</span>{% else %}<span class="badge warn">aus</span>{% endif %}<br>
+       E-Mail: {% if smtp_on %}<span class="badge">SMTP {{ config.SMTP_HOST }}</span>{% else %}<span class="badge warn">aus – nur Mail-Log</span>{% endif %} → {{ config.NOTIFY_EMAIL }}</p>
+    <form method="post" action="{{ B }}/admin/nextcloud-test" style="margin-bottom:8px"><button class="btn small" type="submit">Nextcloud testen</button></form>
+    <form method="post" action="{{ B }}/admin/mail-test" style="margin-top:8px"><button class="btn small" type="submit">Testmail senden</button></form>
+  </div>
+  <div class="card" id="staff">
+    <h2>MitarbeiterInnen</h2>
+    <table>{% for s in staff %}<tr><td>{{ s.name }}</td><td>{% if s.active %}aktiv{% else %}<span class="muted">inaktiv</span>{% endif %}</td>
+      <td><form method="post" action="{{ B }}/admin/staff/{{ s.id }}/toggle"><button class="btn small">{% if s.active %}deaktivieren{% else %}aktivieren{% endif %}</button></form></td></tr>{% endfor %}</table>
+    <form method="post" action="{{ B }}/admin/staff" class="inline-form" style="margin-top:8px">
+      <input type="text" name="name" placeholder="Name" required><button class="btn small" type="submit">+ anlegen</button>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Liegenschaften</h2>
+  <table><tr><th>Name</th><th>Kleinreparaturen</th><th></th></tr>
+  {% for p in props %}<tr><td><a href="{{ B }}/admin/l/{{ p.id }}">{{ p.name }}</a>{% if not p.active %} <span class="muted">(inaktiv)</span>{% endif %}<br><span class="small muted">{{ p.address }}</span></td>
+    <td class="small">{% if p.free_mode == 'per_month' %}{{ p.free_minutes }} Min./Monat{% elif p.free_mode == 'per_visit' %}{{ p.free_minutes }} Min./Einsatz{% else %}0 Min.{% endif %}</td>
+    <td><a class="btn small" href="{{ B }}/admin/l/{{ p.id }}/qr">QR-Code</a></td></tr>{% endfor %}
+  </table>
+  <p><a class="btn small" href="{{ B }}/admin/l/new">+ Liegenschaft anlegen</a></p>
+</div>
+
+<div class="card">
+  <h2>Letzte Einsätze</h2>
+  <table><tr><th>Start</th><th>Liegenschaft</th><th>MitarbeiterIn</th><th>Status</th><th>Dauer</th><th>PDF</th></tr>
+  {% for v in visits %}<tr>
+    <td><a href="{{ B }}/admin/e/{{ v.id }}">{{ v.started_at|dt }}</a></td><td>{{ v.property.name }}</td><td>{{ v.staff_name }}</td>
+    <td>{{ {'open':'offen','locked':'Protokoll erstellt','done':'abgeschlossen','aborted':'abgebrochen'}[v.status] }}</td>
+    <td>{% if v.ended_at and v.status == 'done' %}{{ ((v.ended_at - v.started_at).total_seconds() / 60)|round|int }} Min.{% endif %}</td>
+    <td>{% if v.pdf_filename %}<a href="{{ B }}/admin/pdf/{{ v.pdf_filename }}">{{ v.pdf_filename }}</a>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="6" class="muted">Noch keine Einsätze.</td></tr>{% endfor %}
+  </table>
+</div>
+{% endblock %}

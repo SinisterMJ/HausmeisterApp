@@ -1,0 +1,86 @@
+{% extends "admin/base.html" %}
+{% block title %}{{ p.name if p else 'Neue Liegenschaft' }}{% endblock %}
+{% block admin %}
+<h1>{{ p.name if p else 'Neue Liegenschaft' }}</h1>
+
+<div class="card">
+  <h2>Stammdaten & Vertrag</h2>
+  <form method="post" action="{{ B }}{{ '/admin/l/%d' % p.id if p else '/admin/l/new' }}" enctype="multipart/form-data">
+    <div class="row">
+      <div><label>Name (für Dateinamen)</label><input type="text" name="name" value="{{ p.name if p else '' }}" required></div>
+      <div><label>Adresse</label><input type="text" name="address" value="{{ p.address if p else '' }}"></div>
+    </div>
+    <div class="row">
+      <div><label>Freikontingent Kleinreparaturen</label>
+        <select name="free_mode">{% for k, lab in FREE_MODES.items() %}<option value="{{ k }}" {% if p and p.free_mode == k %}selected{% endif %}>{{ lab }}</option>{% endfor %}</select></div>
+      <div><label>Minuten</label><input type="number" min="0" name="free_minutes" value="{{ p.free_minutes if p else 0 }}"></div>
+      <div style="flex:2 1 260px"><label>Hinweistext (optional, sonst automatisch)</label><input type="text" name="free_note" value="{{ p.free_note if p else '' }}" placeholder="{{ free_text if p else '' }}"></div>
+    </div>
+    <div class="row">
+      <div><label>Titelbild</label><input type="file" name="title_image" accept="image/*"></div>
+    </div>
+    <label class="check"><input type="checkbox" name="active" {% if not p or p.active %}checked{% endif %}> aktiv</label>
+    {% if p and p.title_image %}<p><img src="{{ B }}/title/{{ p.id }}" alt="" style="max-width:260px;border-radius:10px"></p>{% endif %}
+    <button class="btn primary" type="submit">Speichern</button>
+  </form>
+</div>
+
+{% if p %}
+<div class="grid2">
+  <div class="card" id="segmente">
+    <h2>Segmente / Bereiche</h2>
+    <table>{% for s in p.segments %}<tr><td>
+      <form method="post" action="{{ B }}/admin/segment/{{ s.id }}" class="inline-form">
+        <input type="text" name="name" value="{{ s.name }}">
+        <button class="btn small" name="action" value="save">✓</button>
+        <button class="btn small" name="action" value="up" title="nach oben">↑</button>
+        <button class="btn small" name="action" value="down" title="nach unten">↓</button>
+        <button class="btn small danger" name="action" value="delete" onclick="return confirm('Segment löschen? Aufgaben werden „Allgemein“.')">✕</button>
+      </form></td></tr>{% endfor %}</table>
+    <form method="post" action="{{ B }}/admin/l/{{ p.id }}/segment" class="inline-form" style="margin-top:8px">
+      <input type="text" name="name" placeholder="z. B. Tiefgarage" required><button class="btn small">+ Segment</button></form>
+  </div>
+  <div class="card" id="zaehler">
+    <h2>Zähler</h2>
+    <table>{% for m in p.meters %}<tr><td>
+      <form method="post" action="{{ B }}/admin/meter/{{ m.id }}" class="inline-form">
+        <input type="text" name="name" value="{{ m.name }}"><input type="text" name="number" value="{{ m.number }}" placeholder="Zählernr." style="max-width:150px">
+        <button class="btn small" name="action" value="save">✓</button>
+        <button class="btn small" name="action" value="toggle">{% if m.active %}aus{% else %}an{% endif %}</button>
+        <button class="btn small danger" name="action" value="delete" onclick="return confirm('Zähler entfernen?')">✕</button>
+      </form>{% if not m.active %}<span class="small muted">inaktiv</span>{% endif %}</td></tr>{% endfor %}</table>
+    <form method="post" action="{{ B }}/admin/l/{{ p.id }}/meter" class="inline-form" style="margin-top:8px">
+      <input type="text" name="name" placeholder="Bezeichnung, z. B. Allgemeinstrom Treppenhaus Nord" required>
+      <input type="text" name="number" placeholder="Zählernr." style="max-width:150px"><button class="btn small">+ Zähler</button></form>
+  </div>
+</div>
+
+<div class="card" id="aufgaben">
+  <h2>Aufgaben (Reihenfolge = Laufweg)</h2>
+  <table><tr><th></th><th>Aufgabe</th><th>Segment</th><th>Wiederholung</th><th>Diese KW</th><th>Nächste Fälligkeit</th><th></th></tr>
+  {% for t in p.tasks %}<tr{% if not t.active %} class="muted"{% endif %}>
+    <td><form method="post" action="{{ B }}/admin/task/{{ t.id }}"><button class="btn small" name="action" value="up">↑</button><button class="btn small" name="action" value="down">↓</button></form></td>
+    <td><strong>{{ t.title }}</strong>{% if t.photo_required %} <span class="badge warn">📷</span>{% endif %}{% if not t.active %} (inaktiv){% endif %}<br><span class="small muted">{{ t.description }}</span></td>
+    <td>{{ t.segment.name if t.segment else 'Allgemein' }}</td>
+    <td class="small">{{ recurrence_label(t.rec_kind, t.rec_interval) }} ab {{ t.start_date|date }}{% if t.season_from and t.season_to %}<br>Saison {{ MONTHS[t.season_from] }}–{{ MONTHS[t.season_to] }}{% endif %}</td>
+    <td class="small">{% if due.get(t.id) %}{% if due[t.id].carried_over %}<span class="badge carry">Übertrag</span>{% else %}<span class="badge">fällig</span>{% endif %}{% endif %}</td>
+    <td class="small">{{ nxt[t.id]|date if nxt[t.id] else '–' }}</td>
+    <td><a class="btn small" href="{{ B }}/admin/task/{{ t.id }}">bearbeiten</a></td></tr>
+  {% else %}<tr><td colspan="7" class="muted">Noch keine Aufgaben.</td></tr>{% endfor %}</table>
+  <h3>Neue Aufgabe</h3>
+  <form method="post" action="{{ B }}/admin/l/{{ p.id }}/task">
+    {% with t=None %}{% include "admin/_taskform.html" %}{% endwith %}
+    <button class="btn primary" type="submit">+ Aufgabe anlegen</button>
+  </form>
+</div>
+
+<div class="card">
+  <h2>QR-Code für den Einstieg vor Ort</h2>
+  <img src="{{ B }}/admin/l/{{ p.id }}/qr.png" alt="QR" style="width:160px;float:left;margin-right:16px">
+  <p class="small">Führt nach Anmeldung direkt in die Liegenschaft:<br><code>{{ qr_url }}</code></p>
+  <p class="small muted">BASE_URL in der .env muss die Adresse sein, unter der die Handys den Server erreichen.</p>
+  <a class="btn small" href="{{ B }}/admin/l/{{ p.id }}/qr" target="_blank">Druckansicht</a>
+  <div style="clear:both"></div>
+</div>
+{% endif %}
+{% endblock %}

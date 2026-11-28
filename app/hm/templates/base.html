@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1f6f5c">
+  <title>{% block title %}Hausmeister-App{% endblock %}{% if config.COMPANY_NAME %} · {{ config.COMPANY_NAME }}{% endif %}</title>
+  <link rel="manifest" href="{{ B }}/manifest.webmanifest">
+  <link rel="icon" href="{{ B }}/static/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="{{ B }}/static/icon-192.png">
+  <link rel="stylesheet" href="{{ B }}/static/app.css">
+</head>
+<body>
+<header class="top">
+  <a href="{% block home %}/{% endblock %}">🏠 {{ config.COMPANY_NAME or "Hausmeister-App" }}</a>
+  <span class="who">{% block who %}{% if staff_name %}{{ staff_name }} · <a href="{{ B }}/logout">wechseln</a>{% endif %}{% endblock %}</span>
+</header>
+<main class="{% block mainclass %}{% endblock %}">
+{% block content %}{% endblock %}
+</main>
+<script>
+  window.HM_BASE = {{ B|tojson }};
+  if ('serviceWorker' in navigator && window.isSecureContext) {
+    navigator.serviceWorker.register(window.HM_BASE + '/sw.js').catch(() => {});
+  }
+</script>
+{% block scripts %}{% endblock %}
+</body>
+</html>
