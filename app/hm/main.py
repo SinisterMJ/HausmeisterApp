@@ -21,7 +21,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import func, select
 from starlette.concurrency import run_in_threadpool
 
-from . import admin, auth, backup, config, i18n, photos, services, util
+from . import admin, auth, backup, config, i18n, icons, photos, services, util
 from .mailer import send_mail
 from .models import (MaterialEntry, Message, Meter, MeterReading, Photo, Property, SessionLocal, Segment, Staff,
                      Task, TaskResult, Visit, WinterEntry, init_db, utcnow)
@@ -46,12 +46,25 @@ app = FastAPI(title="Hausmeister-App", docs_url=None, redoc_url=None, openapi_ur
 def static_versioned(ver: str, path: str):
     """Statische Dateien unter versioniertem Pfad (/static/v/<hash>/pwa.js). Neue Version = neue Adresse,
     damit weder Browser- noch Service-Worker-Cache nach einem Update alte Skripte unterschieben."""
+    if icon := icons.get(path):  # Icons in der Markenfarbe
+        return Response(icon[0], media_type=icon[1], headers={
+            "Cache-Control": "public, max-age=31536000, immutable" if ver == ASSET_V else "no-cache"})
     f = (STATIC_DIR / path).resolve()
     if not f.is_file() or not f.is_relative_to(STATIC_DIR.resolve()) or f.name == "sw.js":
         raise HTTPException(404)
     cache = "public, max-age=31536000, immutable" if ver == ASSET_V else "no-cache"
     return FileResponse(f, headers={"Cache-Control": cache})
 
+
+def _icon_route(name: str):
+    def handler():
+        body, media = icons.get(name)
+        return Response(body, media_type=media, headers={"Cache-Control": "no-cache"})
+    return handler
+
+
+for _name in icons.FILES:  # unversionierte Icon-Adressen (ältere Manifeste, Lesezeichen) ebenfalls in Markenfarbe
+    app.add_api_route(f"/static/{_name}", _icon_route(_name), methods=["GET"], include_in_schema=False)
 
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
@@ -202,6 +215,8 @@ def manifest():
     data = json.loads((APP_DIR / "static" / "manifest.webmanifest").read_text("utf-8"))
     data["name"] = config.APP_TITLE
     data["theme_color"] = config.BRAND_COLOR
+    for icon in data.get("icons", []):  # versionierte Adresse → neue Farbe = neue Icons auf dem Handy
+        icon["src"] = icon["src"].replace("static/", f"static/v/{ASSET_V}/", 1)
     return Response(json.dumps(data, ensure_ascii=False), media_type="application/manifest+json")
 
 

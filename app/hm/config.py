@@ -51,6 +51,7 @@ BRAND_COLOR = _brand(os.getenv("BRAND_COLOR", ""))
 BRAND_SOFT = _mix_white(BRAND_COLOR, 0.88)   # helle Flächen (Hinweise, Badges)
 BRAND_PALE = _mix_white(BRAND_COLOR, 0.94)   # sehr helle Flächen (PDF-Tabellenköpfe)
 BRAND_INK = _ink_on(BRAND_COLOR)
+BRAND_ACCENT = _mix_white(BRAND_COLOR, 0.6)  # Punkt im App-Icon
 
 # Zugangsschutz: eigene Konten je MitarbeiterIn (siehe auth.py)
 # Passwort des Kontos „admin“: kommt bei jedem Start aus ADMIN_PASSWORD, in der App nicht änderbar.

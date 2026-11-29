@@ -19,7 +19,7 @@ STATIC_DIR = APP_DIR / "static"
 
 def _asset_version() -> str:
     """Kurzer Hash über alle statischen Dateien – ändert sich bei jedem Update, das sie betrifft."""
-    h = hashlib.sha256()
+    h = hashlib.sha256(config.BRAND_COLOR.encode())  # andere Farbe → neue Icons/Seiten im Offline-Cache
     for f in sorted(STATIC_DIR.rglob("*")):
         if f.is_file():
             h.update(f.relative_to(STATIC_DIR).as_posix().encode() + b"\0" + f.read_bytes())
