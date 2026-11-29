@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#1f6f5c">
+  <meta name="theme-color" content="{{ config.BRAND_COLOR }}">
   <title>{% block title %}Hausmeister-App{% endblock %}{% if config.COMPANY_NAME %} · {{ config.COMPANY_NAME }}{% endif %}</title>
   <link rel="manifest" href="{{ B }}/manifest.webmanifest">
   <link rel="icon" href="{{ S }}/icon.svg" type="image/svg+xml">
@@ -13,6 +13,7 @@
   <meta name="apple-mobile-web-app-title" content="Hausmeister">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <link rel="stylesheet" href="{{ S }}/app.css">
+  <style>:root { --brand: {{ config.BRAND_COLOR }}; --brand-ink: {{ config.BRAND_INK }}; --brand-soft: {{ config.BRAND_SOFT }}; }</style>
 </head>
 <body>
 <header class="top">

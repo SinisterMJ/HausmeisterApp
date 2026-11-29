@@ -201,6 +201,7 @@ def service_worker():
 def manifest():
     data = json.loads((APP_DIR / "static" / "manifest.webmanifest").read_text("utf-8"))
     data["name"] = config.APP_TITLE
+    data["theme_color"] = config.BRAND_COLOR
     return Response(json.dumps(data, ensure_ascii=False), media_type="application/manifest+json")
 
 

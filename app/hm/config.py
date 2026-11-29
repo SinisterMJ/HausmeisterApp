@@ -23,6 +23,35 @@ SEED_DEMO = _bool("SEED_DEMO", True)
 COMPANY_NAME = os.getenv("COMPANY_NAME", "").strip()
 APP_TITLE = f"{COMPANY_NAME} – Hausmeister-App" if COMPANY_NAME else "Hausmeister-App"
 
+
+def _brand(raw: str, default: str = "#1f6f5c") -> str:
+    """Hex-Farbe (#rgb oder #rrggbb, # optional) normalisieren; Ungültiges → Standardgrün."""
+    v = raw.strip().lstrip("#").lower()
+    if len(v) == 3:
+        v = "".join(c * 2 for c in v)
+    return f"#{v}" if len(v) == 6 and all(c in "0123456789abcdef" for c in v) else default
+
+
+def _mix_white(hex_: str, share: float) -> str:
+    """Farbe mit Weiß mischen (share = Anteil Weiß) – für helle Hintergründe."""
+    rgb = [int(hex_[i:i + 2], 16) for i in (1, 3, 5)]
+    return "#" + "".join(f"{round(c + (255 - c) * share):02x}" for c in rgb)
+
+
+def _ink_on(hex_: str) -> str:
+    """Schriftfarbe auf der Markenfarbe: Weiß auf dunklen, Fast-Schwarz auf hellen Farben."""
+    r, g, b = (int(hex_[i:i + 2], 16) / 255 for i in (1, 3, 5))
+    lin = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in (r, g, b)]
+    lum = 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+    return "#ffffff" if (1.05 / (lum + 0.05)) >= ((lum + 0.05) / 0.05) else "#1d2a26"
+
+
+# Markenfarbe (Kopfzeile, Buttons, Links, PDF-Überschriften, Handy-Statusleiste), z. B. #1f6f5c
+BRAND_COLOR = _brand(os.getenv("BRAND_COLOR", ""))
+BRAND_SOFT = _mix_white(BRAND_COLOR, 0.88)   # helle Flächen (Hinweise, Badges)
+BRAND_PALE = _mix_white(BRAND_COLOR, 0.94)   # sehr helle Flächen (PDF-Tabellenköpfe)
+BRAND_INK = _ink_on(BRAND_COLOR)
+
 # Zugangsschutz: eigene Konten je MitarbeiterIn (siehe auth.py)
 # Passwort des Kontos „admin“: kommt bei jedem Start aus ADMIN_PASSWORD, in der App nicht änderbar.
 ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "")

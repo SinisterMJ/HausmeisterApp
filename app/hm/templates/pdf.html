@@ -5,7 +5,7 @@
     @bottom-left { content: "Protokoll-ID {{ visit.id }}"; font-family: "DejaVu Sans", sans-serif; font-size: 7pt; color: #777; }
     @bottom-right { content: "Seite " counter(page) " von " counter(pages); font-family: "DejaVu Sans", sans-serif; font-size: 7pt; color: #777; } }
   body { font-family: "DejaVu Sans", "Liberation Sans", Arial, sans-serif; font-size: 9.5pt; color: #1d2a26; }
-  h1 { font-size: 15pt; margin: 0 0 2mm; } h2 { font-size: 11.5pt; margin: 6mm 0 2mm; padding-bottom: 1mm; border-bottom: 1.2pt solid #1f6f5c; color: #1f6f5c; }
+  h1 { font-size: 15pt; margin: 0 0 2mm; } h2 { font-size: 11.5pt; margin: 6mm 0 2mm; padding-bottom: 1mm; border-bottom: 1.2pt solid {{ config.BRAND_COLOR }}; color: {{ config.BRAND_COLOR }}; }
   h3 { font-size: 9.5pt; margin: 3mm 0 1mm; color: #555; text-transform: uppercase; letter-spacing: .03em; }
   .head { display: flex; gap: 6mm; align-items: flex-start; }
   .head img { width: 45mm; height: 30mm; object-fit: cover; border-radius: 2mm; }
@@ -13,15 +13,15 @@
   th { font-size: 8pt; color: #666; }
   .meta td:first-child { width: 42mm; color: #555; }
   .item { margin: 2mm 0 1mm; page-break-inside: avoid; }
-  .st-done { color: #1f6f5c; font-weight: bold; } .st-not { color: #b4531a; font-weight: bold; }
+  .st-done { color: {{ config.BRAND_COLOR }}; font-weight: bold; } .st-not { color: #b4531a; font-weight: bold; }
   .carry { background: #e6f6dc; padding: 0 1.5mm; border-radius: 1mm; font-size: 8pt; }
   .confirm { font-size: 8pt; color: #666; float: right; font-weight: normal; }
   .grid { display: flex; flex-wrap: wrap; gap: 3mm; margin: 1.5mm 0 3mm; }
   .grid .ph { width: 85mm; height: 64mm; page-break-inside: avoid; border: .4pt solid #ccc; background: #f4f4f4;
     display: flex; align-items: center; justify-content: center; }
   .grid .ph img { max-width: 85mm; max-height: 64mm; }
-  .bill { page-break-inside: avoid; } .bill th { background: #f1f6f4; } .bill .sum td { font-weight: bold; border-top: 1pt solid #1f6f5c; }
-  .truth { margin-top: 6mm; padding: 3mm; border: 1pt solid #1f6f5c; border-radius: 2mm; background: #f1f6f4; page-break-inside: avoid; }
+  .bill { page-break-inside: avoid; } .bill th { background: {{ config.BRAND_PALE }}; } .bill .sum td { font-weight: bold; border-top: 1pt solid {{ config.BRAND_COLOR }}; }
+  .truth { margin-top: 6mm; padding: 3mm; border: 1pt solid {{ config.BRAND_COLOR }}; border-radius: 2mm; background: {{ config.BRAND_PALE }}; page-break-inside: avoid; }
   .small { font-size: 8pt; color: #666; }
 </style></head>
 <body>
